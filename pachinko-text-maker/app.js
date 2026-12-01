@@ -169,8 +169,7 @@ const STYLE_PRESETS = {
   zencho:  { name: "5000兆円風", lines: [
     { top: "#ff4a24", bottom: "#c00000", deep: "#300000", hl: "#ffdcc0", rim: "#ffe27a", outer: "#1a0000", effect: "#ff3600" },
     { top: "#ffffff", bottom: "#aebdd2", deep: "#1e2c3c", hl: "#ffffff", rim: "#ffffff", outer: "#080f18", effect: "#9fe4ff" }
-  ] },
-  hyouka:  { name: "絶望アイス", top: "#ffffff", bottom: "#0088d0", deep: "#001e3c", hl: "#eafeff", rim: "#78f2ff", outer: "#000a18", effect: "#00ccff" }
+  ] }
 };
 
 const FX_DEF = [
@@ -180,17 +179,15 @@ const FX_DEF = [
   { key: "flame",   emoji: "🔥", name: "炎オーラ" },
   { key: "halo",    emoji: "☀️", name: "後光" },
   { key: "shock",   emoji: "💨", name: "衝撃波" },
-  { key: "coins",   emoji: "🪙", name: "金貨・紙吹雪" },
-  { key: "ice",     emoji: "🧊", name: "氷の破片" }
+  { key: "coins",   emoji: "🪙", name: "金貨・紙吹雪" }
 ];
 
 const FX_SETS = {
-  ougon:   { thunder: 70, focus: 85, sparkle: 65, halo: 60, flame: 0,  shock: 45, coins: 35, ice: 0 },
-  rainbow: { thunder: 65, focus: 75, sparkle: 90, halo: 75, flame: 0,  shock: 50, coins: 55, ice: 0 },
-  simple:  { thunder: 0,  focus: 0,  sparkle: 85, halo: 0,  flame: 0,  shock: 0,  coins: 0,  ice: 0 },
-  all:     { thunder: 90, focus: 95, sparkle: 95, halo: 85, flame: 80, shock: 75, coins: 80, ice: 45 },
-  dautsu:  { thunder: 40, focus: 70, sparkle: 90, halo: 80, flame: 0,  shock: 55, coins: 95, ice: 0 },
-  ice:     { thunder: 0,  focus: 35, sparkle: 70, halo: 45, flame: 0,  shock: 45, coins: 0,  ice: 95 }
+  ougon:   { thunder: 70, focus: 85, sparkle: 65, halo: 60, flame: 0,  shock: 45, coins: 35 },
+  rainbow: { thunder: 65, focus: 75, sparkle: 90, halo: 75, flame: 0,  shock: 50, coins: 55 },
+  simple:  { thunder: 0,  focus: 0,  sparkle: 85, halo: 0,  flame: 0,  shock: 0,  coins: 0  },
+  all:     { thunder: 90, focus: 95, sparkle: 95, halo: 85, flame: 80, shock: 75, coins: 80 },
+  dautsu:  { thunder: 40, focus: 70, sparkle: 90, halo: 80, flame: 0,  shock: 55, coins: 95 }
 };
 
 const MOTION_DEF = [
@@ -214,8 +211,7 @@ const DEFAULT_FX = {
   flame:   { on: false, s: 62 },
   halo:    { on: true,  s: 60 },
   shock:   { on: true,  s: 45 },
-  coins:   { on: false, s: 70 },
-  ice:     { on: false, s: 60 }
+  coins:   { on: false, s: 70 }
 };
 
 /* 燔妻・炎の見た目調整（位置・色・本数）と配置シード */
@@ -1916,16 +1912,16 @@ const MOTIONS = {
   },
   shake: {
     pose: (t) => {
-      const k = t;
+      const sh = t < 0.28 ? Math.pow(1 - t / 0.28, 1.4) : 0;
       return {
-        scale: 1.02 + 0.03 * Math.sin(t * 20),
-        rotY: 0, rotX: 0, rotZ: 0.02 * Math.sin(t * 31),
-        tx: Math.sin(t * 210) * 6, ty: Math.cos(t * 190) * 5,
+        scale: 1 + 0.06 * sh + 0.03 * Math.sin(t * 48) * sh,
+        rotY: 0, rotX: 0, rotZ: 0.03 * Math.sin(t * 64) * sh,
+        tx: Math.sin(t * 210) * 9 * sh, ty: Math.cos(t * 190) * 7 * sh,
         flash: t < 0.06 ? (1 - t / 0.06) * 0.8 : 0,
-        impact: t < 0.12 ? 1 - t / 0.12 : 0,
+        impact: t < 0.14 ? 1 - t / 0.14 : 0,
         gloss: -1, hue: 0,
-        shakeX: Math.sin(t * 260) * 7, shakeY: Math.cos(t * 230) * 6,
-        threeD: false, boost: { thunder: 1.35 }
+        shakeX: Math.sin(t * 260) * 10 * sh, shakeY: Math.cos(t * 230) * 8 * sh,
+        threeD: false, boost: { thunder: 1 + 0.45 * sh }
       };
     }
   },
@@ -2227,7 +2223,6 @@ function renderFrame(phrase, o, t, fr, target, ss) {
   /* 盛り度が高いときは「数は増えるが1個は暗い」ようにして白飛びを防ぐ */
   const damp = 1 / (1 + (hy - 1) * 0.34);
   if (fx.coins.on) fxCoins(ctx, W, H, mulberry32(((o.seed * 2654435761) ^ (0x8f31a5 + fs * 7777)) >>> 0), (fx.coins.s / 100) * damp, T, hy);
-  if (fx.ice.on) fxIce(ctx, W, H, mulberry32(((o.seed * 2654435761) ^ (0x1ce77 + fs * 3331)) >>> 0), (fx.ice.s / 100) * damp, T, hy);
 
   if (fx.sparkle.on) fxSparkle(ctx, W, H, rk(6), (fx.sparkle.s / 100) * damp, T, hy);
   if (fx.thunder.on) fxThunder(ctx, W, H, rk(7), (fx.thunder.s / 100) * 0.18, T, "front", pose, hy, adj);
@@ -2437,8 +2432,7 @@ const COLOR_ALIAS = {
   blue: "blue", "青": "blue", "ブルー": "blue", "サイバー": "blue", "あお": "blue",
   purple: "purple", "紫": "purple", "パープル": "purple", "プレミア": "purple", "むらさき": "purple",
   green: "green", "緑": "green", "グリーン": "green", "みどり": "green", "エメラルド": "green",
-  zencho: "zencho", "5000兆円": "zencho", "5000兆円風": "zencho", "5000兆": "zencho", "5000": "zencho", "ごせんちょう": "zencho",
-  hyouka: "hyouka", "絶望アイス": "hyouka", "絶望": "hyouka", "アイス": "hyouka", "ぜつぼう": "hyouka"
+  zencho: "zencho", "5000兆円": "zencho", "5000兆円風": "zencho", "5000兆": "zencho", "5000": "zencho", "ごせんちょう": "zencho"
 };
 const MOTION_ALIAS = {
   pop: "pop", "一文字ずつ": "pop", "一文字": "pop", "一文字ずつ飛び出し": "pop", "飛び出し": "pop", popin: "pop", "ポップイン": "pop", "順番": "pop",
