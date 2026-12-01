@@ -1,0 +1,4 @@
+このフォルダの three.min.js は Three.js r155（MIT License, Copyright 2010-2023 Three.js Authors）
+https://github.com/mrdoob/three.js から取得し、オフライン同梱用にそのまま配置しています。
+UMDビルドが出力する非推奨予告の console.warn 1行のみ削除しています（動作・ライセンス条項に変更はありません）。
+ライセンス全文: https://github.com/mrdoob/three.js/blob/r155/LICENSE

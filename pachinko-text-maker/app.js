@@ -64,6 +64,8 @@ const FONTS = {
   noto:   { name: "極太ゴシック", family: '"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,sans-serif', weight: 900, bolden: 0.010, file: "" }
 };
 const DEFAULT_FONT = "reggae";
+/* WebGL立体文字（3dtext.js）から書体メタを参照するための公開 */
+window.PTFONTS = FONTS;
 
 /* ---- 多言語フォールバック ----
   アラビア語=Cairo Black / 韓国語=Black Han Sans / 中国語=Noto Sans SC Black（すべて SIL OFL・サブセット同梱）。
@@ -838,6 +840,18 @@ function buildSprite(phrase, o) {
   const h = (L.halfH + pad) * 2;
   const PIX = clamp(Math.round(2900 / Math.max(w, h)), 1, 3);
 
+  /* WebGL立体文字が使えるなら、2Dスプライトは描かずに3Dシーンだけ作る
+     （レイアウト・色・厚みは従来の計算結果をそのまま使う） */
+  if (use3D()) {
+    const s3 = window.T3D.build(L, pals, o);
+    if (s3) {
+      return {
+        cv: null, side: null, w, h, PIX, L, pal, pals, opts: o, s3,
+        depth: L.size * 0.30 * (o.depth / 55) * (o.depth > 0 ? 1 : 0)
+      };
+    }
+  }
+
   const cv = cv2d(w * PIX, h * PIX);
   const c = cv.getContext("2d");
   c.scale(PIX, PIX);
@@ -1445,12 +1459,7 @@ function rainbowRim(ctx, S, W, H, pose, amt) {
   g.clearRect(0, 0, glossCanvas.width, glossCanvas.height);
   g.setTransform(ctx.getTransform());
   const put = (scale) => {
-    g.save();
-    g.translate(W / 2 + pose.tx, H / 2 + pose.ty);
-    if (pose.rotZ) g.rotate(pose.rotZ);
-    g.scale(pose.scale * scale, pose.scale * scale);
-    g.drawImage(S.cv, -S.w / 2, -S.h / 2, S.w, S.h);
-    g.restore();
+    drawSpritePosed(g, S, W, H, Object.assign({}, pose, { scale: pose.scale * scale }), 1);
   };
   g.save();
   put(1.004);
@@ -1965,16 +1974,28 @@ function sceneKey(phrase, o) {
   return [phrase, o.style, o.font, o.jump, o.border, o.slant, o.angle, o.depth, o.size, o.seed,
     o.colorOver.top, o.colorOver.bottom, o.colorOver.rim, o.colorOver.outer, o.colorOver.effect].join("|");
 }
+function use3D() {
+  return !!(window.T3D && window.T3D.supported());
+}
 function getScene(phrase, o) {
   const k = sceneKey(phrase, o);
   let s = sceneCache.get(k);
   if (!s) {
     s = buildSprite(phrase, o);
-    if (sceneCache.size > 24) sceneCache.clear();
+    if (sceneCache.size > 24) {
+      sceneCache.forEach(v => { if (v && v.s3 && window.T3D) window.T3D.release(v.s3); });
+      sceneCache.clear();
+    }
     sceneCache.set(k, s);
     if (s) s.key = k;
   }
   return s;
+}
+/* シーンキャッシュ＋3Dジオメトリをまとめて捨てる（フォント読込後など） */
+function clearAll() {
+  sceneCache.forEach(v => { if (v && v.s3 && window.T3D) window.T3D.release(v.s3); });
+  sceneCache.clear();
+  if (window.T3D) window.T3D.clearCache();
 }
 
 function effectiveFx(o, pose) {
@@ -2009,7 +2030,19 @@ function durOf(o) {
   return (o && o.motion === "story") ? Math.max(3, d) : d;
 }
 
+let curT = 0;
 function drawSpritePosed(ctx, S, W, H, pose, alpha) {
+  /* WebGL立体文字：同じ姿勢（位置・回転・拡大）で描いた透過キャンバスを重ねる */
+  if (S.s3 && window.T3D && window.T3D.supported()) {
+    const ss = (ctx.getTransform && ctx.getTransform().a) || 1;
+    const img = window.T3D.render(S.s3, W, H, ss, pose, alpha === undefined ? 1 : alpha, curT);
+    if (img) {
+      ctx.save();
+      ctx.drawImage(img, 0, 0, W, H);
+      ctx.restore();
+      return;
+    }
+  }
   const sc = pose.scale;
   if (pose.threeD && (Math.abs(pose.rotY) > 0.02 || Math.abs(pose.rotX) > 0.02)) {
     draw3D(ctx, S, W, H, pose);
@@ -2188,12 +2221,13 @@ function renderFrame(phrase, o, t, fr, target, ss) {
 
   const S = getScene(phrase, o);
   if (!S) return cv;
-  if (o.motion === "pop" && !S.popGlyphs) S.popGlyphs = buildPopCrops(S);
+  if (o.motion === "pop" && !S.popGlyphs) S.popGlyphs = S.s3 ? S.s3.entries : buildPopCrops(S);
 
   const m = MOTIONS[o.motion] || MOTIONS.static;
   const pose = m.pose(t, o, S);
   const fx = effectiveFx(o, pose);
   const T = t * durOf(o);
+  curT = T;
   const hy = clamp(o.hype || 1, 1, 3);
   const adj = o.fxAdj || DEFAULT_FXADJ;
   const fs = (adj.seed || 0) >>> 0;
@@ -2220,7 +2254,12 @@ function renderFrame(phrase, o, t, fr, target, ss) {
   // text
   const al = pose.alpha === undefined ? 1 : pose.alpha;
   if (al > 0.002) {
-    if (pose.glyphs && S.popGlyphs && S.popGlyphs.length) drawPopGlyphs(ctx, S, W, H, pose, al);
+    if (S.s3) {
+      /* 3Dは「一文字ずつの姿勢」もシーン側で反映される */
+      if (pose.gloss >= 0 && al >= 0.999) drawWithGloss(ctx, S, W, H, pose);
+      else drawSpritePosed(ctx, S, W, H, pose, al);
+    }
+    else if (pose.glyphs && S.popGlyphs && S.popGlyphs.length) drawPopGlyphs(ctx, S, W, H, pose, al);
     else if (pose.gloss >= 0 && al >= 0.999) drawWithGloss(ctx, S, W, H, pose);
     else drawSpritePosed(ctx, S, W, H, pose, al);
   }
@@ -2249,7 +2288,7 @@ function renderFrame(phrase, o, t, fr, target, ss) {
   if (hy > 1.5 && al > 0.002) {
     ctx.save();
     ctx.globalCompositeOperation = "source-over";
-    if (pose.glyphs && S.popGlyphs && S.popGlyphs.length) drawPopGlyphs(ctx, S, W, H, pose, (hy - 1) * 0.30);
+    if (!S.s3 && pose.glyphs && S.popGlyphs && S.popGlyphs.length) drawPopGlyphs(ctx, S, W, H, pose, (hy - 1) * 0.30);
     else drawSpritePosed(ctx, S, W, H, pose, Math.min(0.8, (hy - 1) * 0.30));
     ctx.restore();
   }
@@ -3067,7 +3106,7 @@ $("#font").onchange = async e => {
   const ok = await ensureFont(state.font, (state.text || "あ漢") + "ア!?");
   await ensureMulti(state.text);
   setFontState(ok ? "✓" : "読込失敗", ok ? "ok" : "ng");
-  sceneCache.clear();
+  clearAll();
   update(true);
   if (state.tab === "batch") renderBatchGrid();
 };
@@ -3086,7 +3125,7 @@ $("#text").oninput = e => {
   state.text = e.target.value;
   update();
   /* アラビア語・ハングルが入ったら極太の同梱フォントを読みにいく */
-  ensureMulti(state.text).then(ch => { if (ch) { sceneCache.clear(); } });
+  ensureMulti(state.text).then(ch => { if (ch) { clearAll(); } });
 };
 
 /* 多言語サンプル */
@@ -3097,7 +3136,7 @@ PRESETS_I18N.forEach(p => {
   b.onclick = async () => {
     state.text = p; $("#text").value = p;
     await ensureMulti(p);
-    sceneCache.clear(); update(true);
+    clearAll(); update(true);
   };
   const wrap = $("#presetsI18n");
   if (wrap) wrap.appendChild(b);
@@ -3130,6 +3169,7 @@ $("#guideChk").onchange = e => { state.guide = e.target.checked; updateGuide(); 
 $$("#viewseg button").forEach(b => {
   b.onclick = () => {
     state.view = b.dataset.view;
+    needsDraw = true;
     $$("#viewseg button").forEach(x => x.classList.toggle("on", x === b));
     if (state.view === "talk") {
       $("#frame").hidden = true; $("#talk").hidden = false;
@@ -3246,8 +3286,10 @@ function tsvRows() {
   }
   return tsvCache.rows;
 }
+let needsDraw = true;
 function update(resetCache) {
   save();
+  needsDraw = true;
 }
 function updateGuide() {
   const g = $("#guide");
@@ -3290,7 +3332,10 @@ function loop(now) {
   }
 
   if (now - lastDraw < 24) { requestAnimationFrame(loop); return; }
+  /* 一時停止中は再描画しない（静止画のままCPUを空ける） */
+  if (!state.playing && !needsDraw) { lastDraw = now; requestAnimationFrame(loop); return; }
   lastDraw = now;
+  needsDraw = false;
 
   const spec = activeSpec();
   const durMs = durOf(state) * 1000;
@@ -3330,7 +3375,19 @@ async function ensureRowFonts() {
   return rows;
 }
 
+let gridGen = 0;
+function drawCellThumb(i) {
+  const data = cellCanvases[i];
+  if (!data) return;
+  const { cv, ctx, row, o, W, H } = data;
+  const of = Object.assign({}, o, { size: "anim" });
+  const f = renderFrame(row.text, of, restOf(of), 20, null, 1);
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(f, 0, 0, W, H);
+}
+
 function renderBatchGrid() {
+  const gen = ++gridGen;
   batchRows = parseTSV(state.tsv);
   $("#batchCount").textContent = batchRows.length + "件";
   const grid = $("#batchGrid");
@@ -3347,10 +3404,6 @@ function renderBatchGrid() {
     cell.dataset.idx = i;
     const cv = cv2d(W, H);
     const ctx = cv.getContext("2d");
-    const of = Object.assign({}, o, { size: "anim" });
-    const f = renderFrame(row.text, of, restOf(of), 20, null, 1);
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(f, 0, 0, W, H);
     cellCanvases.push({ cv, ctx, row, o, W, H });
     const num = document.createElement("span");
     num.className = "num"; num.textContent = String(i + 1).padStart(2, "0");
@@ -3367,6 +3420,15 @@ function renderBatchGrid() {
     grid.appendChild(cell);
   });
   syncMainIdx();
+
+  /* 3D化で1枚あたりの描画が重いので、数枚ずつ描いてUIを止めない */
+  (async () => {
+    for (let i = 0; i < batchRows.length; i++) {
+      if (gen !== gridGen) return;
+      drawCellThumb(i);
+      if (i % 3 === 2) await yieldUI();
+    }
+  })();
 }
 
 function selectCell(i, hoverOnly) {
@@ -3637,12 +3699,12 @@ async function boot() {
   const ok = await ensureFont(state.font, (state.text || "激アツ") + "あ漢ア!?");
   await ensureMulti(state.text);
   setFontState(ok ? "✓" : "読込失敗", ok ? "ok" : "ng");
-  sceneCache.clear();
+  clearAll();
   requestAnimationFrame(loop);
   if (state.tab === "batch") setTimeout(() => { ensureRowFonts().then(renderBatchGrid); }, 60);
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => { sceneCache.clear(); });
-    try { document.fonts.addEventListener("loadingdone", () => { sceneCache.clear(); }); } catch (e) {}
+    document.fonts.ready.then(() => { clearAll(); });
+    try { document.fonts.addEventListener("loadingdone", () => { clearAll(); }); } catch (e) {}
   }
 }
 boot();
@@ -3658,7 +3720,11 @@ window.PT = {
   needsShaping,
   lineDir,
   loaded: () => Object.assign({}, FONT_LOADED),
-  clearCache: () => sceneCache.clear(),
+  clearCache: clearAll,
+  use3D,
+  getScene,
+  MOTIONS,
+  t3d: () => (window.T3D ? window.T3D.info() : { ok: false }),
   SIZES,
   popDebug: (text, over) => {
     const o = Object.assign({}, state, { motion: "pop" }, over || {}, { size: (over && over.size) || "stamp" });
