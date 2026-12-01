@@ -58,6 +58,9 @@ const FONTS = {
   mochi:  { name: "極太ポップ",   family: '"PKMochi","Mochiy Pop One","Hiragino Maru Gothic ProN","Yu Gothic",Meiryo,sans-serif', weight: 400, bolden: 0.006, file: "fonts/MochiyPopOne-Regular.woff2" },
   rock:   { name: "ラウンド筆",   family: '"PKRock","RocknRoll One","Hiragino Maru Gothic ProN","Yu Gothic",Meiryo,sans-serif', weight: 400, bolden: 0.006, file: "fonts/RocknRollOne-Regular.woff2", ow: 0.85 },
   kaisei: { name: "筆文字",       family: '"PKaisei","Kaisei Tokumin","Hiragino Mincho ProN","Yu Mincho",serif', weight: 800, bolden: 0.004, file: "fonts/KaiseiTokumin-ExtraBold.woff2" },
+  yuji:   { name: "激アツ極太筆", family: '"PKYuji","Yuji Boku","Hiragino Mincho ProN","Yu Mincho",serif', weight: 400, bolden: 0.012, file: "fonts/YujiBoku-Regular.woff2" },
+  maru:   { name: "丸ゴ極太",    family: '"PKMaru","Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",Meiryo,sans-serif', weight: 900, bolden: 0.008, file: "fonts/ZenMaruGothic-Black.woff2" },
+  antique:{ name: "重厚明朝",    family: '"PKAntique","Zen Antique","Hiragino Mincho ProN","Yu Mincho",serif', weight: 400, bolden: 0.013, file: "fonts/ZenAntique-Regular.woff2" },
   noto:   { name: "極太ゴシック", family: '"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,sans-serif', weight: 900, bolden: 0.010, file: "" }
 };
 const DEFAULT_FONT = "reggae";
@@ -192,6 +195,7 @@ const FX_SETS = {
 
 const MOTION_DEF = [
   { key: "story",   emoji: "🎰", name: "大当りSTORY" },
+  { key: "pop",     emoji: "🔤", name: "一文字ずつ" },
   { key: "static",  emoji: "■", name: "静止" },
   { key: "cutin",   emoji: "⚡", name: "カットイン" },
   { key: "spin3d",  emoji: "🌀", name: "3D回転" },
@@ -214,6 +218,13 @@ const DEFAULT_FX = {
   ice:     { on: false, s: 60 }
 };
 
+/* 燔妻・炎の見た目調整（位置・色・本数）と配置シード */
+const DEFAULT_FXADJ = {
+  seed: 0,
+  thX: 0, thAng: 0, thN: 0, thW: 100, thColor: "auto",
+  flH: 100, flW: 100, flPos: "bottom", flColor: "fire"
+};
+
 const state = {
   tab: "single",
   view: "stamp",
@@ -231,6 +242,8 @@ const state = {
   motion: "cutin",
   bg: "white",
   guide: true,
+  hype: 1,
+  fxAdj: null,
   effects: JSON.parse(JSON.stringify(DEFAULT_FX)),
   seed: 4821,
   dur: 2,
@@ -252,9 +265,12 @@ try {
     const s = JSON.parse(raw);
     Object.assign(state, s);
     state.effects = Object.assign(JSON.parse(JSON.stringify(DEFAULT_FX)), s.effects || {});
+    state.fxAdj = Object.assign({}, DEFAULT_FXADJ, s.fxAdj || {});
     state.colorOver = Object.assign({ top: "", bottom: "", rim: "", outer: "", effect: "" }, s.colorOver || {});
   }
 } catch (e) {}
+if (!state.fxAdj) state.fxAdj = Object.assign({}, DEFAULT_FXADJ);
+if (!(state.hype >= 1)) state.hype = 1;
 /* 旧保存データの補正 */
 if (!FONTS[state.font]) state.font = DEFAULT_FONT;
 if (state.jump === undefined) state.jump = 65;
@@ -847,380 +863,582 @@ function buildSprite(phrase, o) {
   paintText(s, L, { lw: bolW + 2 * Wo, stroke: sg, fill: sg });
 
   return {
-    cv, side, w, h, PIX, L, pal, pals,
+    cv, side, w, h, PIX, L, pal, pals, opts: o,
     depth: L.size * 0.30 * (o.depth / 55) * (o.depth > 0 ? 1 : 0)
   };
 }
 
 /* =========================================================
-   effects (all animated by T / frame)
+   一文字ずつ飛び出し用のパーツ生成
+   ・レイアウト座標をスプライト座標へ変換（paintTextと同じ順番）
+   ・1文字ぶんのキャンパスにその文字だけを描くので、見た目は全体描画と完全一致
 ========================================================= */
-function fxHalo(ctx, W, H, r, a, T) {
-  const cx = W / 2, cy = H * 0.51, R = Math.hypot(W, H);
-  const pulse = 0.82 + 0.18 * Math.sin(T * 6.5);
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.55);
-  g.addColorStop(0, "rgba(255,236,120," + (0.30 * a * pulse) + ")");
-  g.addColorStop(0.30, "rgba(255,196,0," + (0.17 * a * pulse) + ")");
-  g.addColorStop(0.62, "rgba(255,120,0," + (0.07 * a) + ")");
-  g.addColorStop(1, "rgba(255,90,0,0)");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+function sprXf(L, x, y) {
+  const k = L.k || 1;
+  const sx = k * x + (L.skew || 0) * (k * y);
+  const sy = k * y;
+  const c = Math.cos(L.rot || 0), s = Math.sin(L.rot || 0);
+  return [sx * c - sy * s, sx * s + sy * c];
+}
 
-  const n = Math.round(22 + 18 * a);
-  const rot = T * 0.40;
-  for (let i = 0; i < n; i++) {
-    const ang = rot + (i / n) * Math.PI * 2;
-    const half = (Math.PI / n) * (0.25 + 0.32 * r());
-    const r0 = Math.min(W, H) * 0.08;
-    const r1 = R * (0.55 + 0.3 * r());
-    const rg = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
-    const warm = (i % 3) === 1;
-    rg.addColorStop(0, warm ? "rgba(255,120,40," + (0.42 * a * pulse) + ")" : "rgba(255,250,190," + (0.56 * a * pulse) + ")");
-    rg.addColorStop(0.42, warm ? "rgba(255,60,0," + (0.18 * a) + ")" : "rgba(255,204,0," + (0.22 * a) + ")");
-    rg.addColorStop(1, "rgba(255,160,0,0)");
-    ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r1, ang - half, ang + half); ctx.closePath(); ctx.fill();
+function buildPopCrops(S) {
+  const L = S.L;
+  const o = S.opts || {};
+  if (!L || !L.lines) return [];
+  const PIX = S.PIX;
+  const out = [];
+  const padL = L.size * 0.28;
+  const boxOf = (x0, y0, x1, y1) => {
+    const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => sprXf(L, p[0], p[1]));
+    let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
+    pts.forEach(p => { mnx = Math.min(mnx, p[0]); mxx = Math.max(mxx, p[0]); mny = Math.min(mny, p[1]); mxy = Math.max(mxy, p[1]); });
+    return { x: S.w / 2 + mnx, y: S.h / 2 + mny, w: Math.max(2 / PIX, mxx - mnx), h: Math.max(2 / PIX, mxy - mny) };
+  };
+  const make = (ln, g, b, gc, pal) => {
+    const cw = Math.max(2, Math.round(b.w * PIX)), ch = Math.max(2, Math.round(b.h * PIX));
+    const cv = cv2d(cw, ch);
+    const c = cv.getContext("2d");
+    c.lineJoin = "round";
+    c.setTransform(PIX, 0, 0, PIX, 0, 0);
+    c.translate(b.w / 2, b.h / 2);
+    c.translate(-gc[0], -gc[1]);
+    const LL = Object.assign({}, L, {
+      lines: [Object.assign({}, ln, g ? { glyphs: [g] } : {})],
+      size: ln.size, halfW: L.halfW, halfH: L.halfH
+    });
+    paintLineBlock(c, LL, o, pal);
+    out.push({ cv, w: b.w, h: b.h, gx: S.w / 2 + gc[0], gy: S.h / 2 + gc[1], ch: g ? g.ch : "" });
+  };
+  L.lines.forEach((ln, li) => {
+    const pal = (S.pals && S.pals[li]) || S.pal;
+    if (ln.shape) {
+      const asc = ln.asc || ln.size * 0.8, dsc = ln.dsc || 0;
+      const b = boxOf(-ln.w / 2 - padL, ln.baseline - asc - padL, ln.w / 2 + padL, ln.baseline + dsc + padL);
+      make(ln, null, b, [b.x + b.w / 2 - S.w / 2, b.y + b.h / 2 - S.h / 2], pal);
+      return;
+    }
+    const gs = ln.glyphs;
+    gs.forEach((g) => {
+      if (!g.ch || !g.ch.trim()) return;
+      const cy = ln.baseline + (g.dy || 0);
+      /* 1文字ずつ単独描画するため、隣の文字との中間で切らず g.cx, cy 中心に対称な十分広い枠を取る */
+      const hw = Math.max((g.adv || g.size) * 0.55, g.size * 0.65) + L.size * 0.38;
+      const vh = Math.max(g.asc || g.size * 0.85, (g.dsc || 0) + g.size * 0.35) + L.size * 0.38;
+      const b = boxOf(g.cx - hw, cy - vh, g.cx + hw, cy + vh);
+      make(ln, g, b, sprXf(L, g.cx, cy), pal);
+    });
+  });
+  return out;
+}
+
+function drawPopGlyphs(ctx, S, W, H, pose, alpha) {
+  const list = S.popGlyphs || [];
+  const pal = S.pal || { effect: [255, 200, 60] };
+  const glowCol = rgba(pal.effect, 1);
+  const blur = Math.max(4, (S.L && S.L.size ? S.L.size : 60) * 0.22);
+  ctx.save();
+  ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  ctx.translate(W / 2 + (pose.tx || 0), H / 2 + (pose.ty || 0));
+  if (pose.rotZ) ctx.rotate(pose.rotZ);
+  ctx.scale(pose.scale, pose.scale);
+  for (let i = 0; i < list.length; i++) {
+    const g = list[i];
+    const st = (pose.glyphs && pose.glyphs[i]) || { s: 1, a: 1, glow: 0, rot: 0 };
+    if (st.a <= 0.012) continue;
+    ctx.save();
+    ctx.translate(g.gx - S.w / 2, g.gy - S.h / 2);
+    if (st.rot) ctx.rotate(st.rot);
+    ctx.scale(st.s, st.s);
+    ctx.globalAlpha = alpha * st.a;
+    if (st.glow > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowColor = glowCol;
+      ctx.shadowBlur = blur * (0.5 + 1.8 * st.glow);
+      ctx.globalAlpha = alpha * st.a * st.glow * 0.9;
+      ctx.drawImage(g.cv, -g.w / 2, -g.h / 2, g.w, g.h);
+      ctx.restore();
+      ctx.globalAlpha = alpha * st.a;
+    }
+    ctx.drawImage(g.cv, -g.w / 2, -g.h / 2, g.w, g.h);
+    ctx.restore();
   }
   ctx.restore();
 }
 
-function fxFocus(ctx, W, H, r, a, T, pose) {
-  const cx = W / 2 + (pose ? pose.tx : 0), cy = H / 2 + (pose ? pose.ty : 0);
-  const R = Math.hypot(W, H);
-  const breathe = 1 + 0.05 * Math.sin(T * 12);
-  const inner = Math.min(W, H) * (0.34 - 0.05 * a) * breathe;
-  const n = Math.round(48 + 118 * a);
-  const tris = [];
-  for (let i = 0; i < n; i++) {
-    const ang = r() * Math.PI * 2 + T * 0.25;
-    const spread = (0.0016 + 0.010 * r()) * (0.7 + a);
-    const r0 = inner * (0.9 + r() * 0.5);
-    const r1 = R * (1.0 + r() * 0.45);
-    const q = r();
-    tris.push({
-      p1: [cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0],
-      p2: [cx + Math.cos(ang - spread) * r1, cy + Math.sin(ang - spread) * r1],
-      p3: [cx + Math.cos(ang + spread) * r1, cy + Math.sin(ang + spread) * r1],
-      al: (0.55 + 0.42 * r()) * clamp(a * 1.25, 0, 1),
-      kind: q < 0.10 ? 2 : (q < 0.34 ? 1 : 0)
-    });
-  }
-  for (const t of tris) {
-    ctx.beginPath(); ctx.moveTo(t.p1[0], t.p1[1]); ctx.lineTo(t.p2[0], t.p2[1]); ctx.lineTo(t.p3[0], t.p3[1]); ctx.closePath();
-    ctx.fillStyle = t.kind === 2 ? "rgba(255,26,0," + t.al + ")" : (t.kind === 1 ? "rgba(255,204,0," + t.al + ")" : "rgba(255,255,255," + t.al + ")");
-    ctx.fill();
-    ctx.strokeStyle = t.kind === 0 ? "rgba(255,120,0," + (0.30 * t.al) + ")" : "rgba(110,6,0," + (0.34 * t.al) + ")";
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-  }
+/* =========================================================
+   effects (real-machine CG style / 加算合成・多層グロー)
+   - すべて globalCompositeOperation="lighter" の多層描画
+   - 白熱コア → カラーハロー → 淡い外周 の3段で「光っている」質感にする
+   - 乱数は呼び出し側から渡す r() のみ（同じフレームなら同じ絵）
+========================================================= */
+
+/* 光る玉（中心が白熱・外周がカラーで溶ける） */
+function glowBlob(ctx, x, y, R, c0, c1, a) {
+  if (!(R > 0.2) || !(a > 0.004)) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+  g.addColorStop(0.00, "rgba(" + c0 + "," + clamp(a, 0, 1) + ")");
+  g.addColorStop(0.22, "rgba(" + c0 + "," + clamp(a * 0.62, 0, 1) + ")");
+  g.addColorStop(0.50, "rgba(" + (c1 || c0) + "," + clamp(a * 0.26, 0, 1) + ")");
+  g.addColorStop(0.78, "rgba(" + (c1 || c0) + "," + clamp(a * 0.08, 0, 1) + ")");
+  g.addColorStop(1.00, "rgba(" + (c1 || c0) + ",0)");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
 }
 
-function boltPath(x0, y0, x1, y1, depth, r, jag) {
+/* 十字レンズフレア：極細の光条2組＋白熱コア */
+function lensFlare(ctx, x, y, rr, rot, a, warm) {
+  if (!(a > 0.004) || !(rr > 0.4)) return;
+  const cW = warm || "190,235,255";
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot);
+  for (let k = 0; k < 2; k++) {
+    const len = rr * (k ? 2.8 : 6.2);
+    const wid = Math.max(0.9, rr * (k ? 0.42 : 0.16));
+    const al = clamp(a * (k ? 0.62 : 1.0), 0, 1);
+    let g = ctx.createLinearGradient(-len, 0, len, 0);
+    g.addColorStop(0.00, "rgba(" + cW + ",0)");
+    g.addColorStop(0.22, "rgba(" + cW + "," + (al * 0.32) + ")");
+    g.addColorStop(0.40, "rgba(255,255,255," + (al * 0.82) + ")");
+    g.addColorStop(0.50, "rgba(255,255,255," + al + ")");
+    g.addColorStop(0.60, "rgba(255,255,255," + (al * 0.82) + ")");
+    g.addColorStop(0.78, "rgba(" + cW + "," + (al * 0.32) + ")");
+    g.addColorStop(1.00, "rgba(" + cW + ",0)");
+    ctx.fillStyle = g; ctx.fillRect(-len, -wid / 2, len * 2, wid);
+    g = ctx.createLinearGradient(0, -len, 0, len);
+    g.addColorStop(0.00, "rgba(255,240,205,0)");
+    g.addColorStop(0.25, "rgba(255,246,222," + (al * 0.30) + ")");
+    g.addColorStop(0.42, "rgba(255,255,255," + (al * 0.85) + ")");
+    g.addColorStop(0.58, "rgba(255,255,255," + (al * 0.85) + ")");
+    g.addColorStop(0.75, "rgba(255,246,222," + (al * 0.30) + ")");
+    g.addColorStop(1.00, "rgba(255,240,205,0)");
+    ctx.fillStyle = g; ctx.fillRect(-Math.max(0.8, wid * 0.42), -len, Math.max(1.6, wid * 0.84), len * 2);
+  }
+  glowBlob(ctx, 0, 0, rr * 4.2, "255,255,255", "255,226,150", a * 1.05);
+  ctx.restore();
+}
+
+/* ---------------- 後光（ゴッドレイ＋レンズフレア） ---------------- */
+function fxHalo(ctx, W, H, r, a, T, hy) {
+  const cx = W / 2, cy = H * 0.5, R = Math.hypot(W, H);
+  const pulse = 0.84 + 0.16 * Math.sin(T * 6.5);
+  const amp = clamp(a * (0.85 + 0.3 * ((hy || 1) - 1)), 0, 1.25);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+
+  /* 1) 白熱コアから溶ける大放射 */
+  let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.66);
+  g.addColorStop(0.00, "rgba(255,255,252," + clamp(0.92 * amp * pulse, 0, 1) + ")");
+  g.addColorStop(0.06, "rgba(255,252,228," + clamp(0.80 * amp * pulse, 0, 1) + ")");
+  g.addColorStop(0.18, "rgba(255,228,120," + clamp(0.52 * amp, 0, 1) + ")");
+  g.addColorStop(0.38, "rgba(255,180,40," + (0.30 * amp) + ")");
+  g.addColorStop(0.62, "rgba(255,120,10," + (0.15 * amp) + ")");
+  g.addColorStop(0.85, "rgba(255,80,0," + (0.05 * amp) + ")");
+  g.addColorStop(1.00, "rgba(255,70,0,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  /* 2) ゴッドレイ（広く淡い層＋細く明るい層の2重で柔らかく） */
+  const rays = [
+    { n: Math.round((20 + 10 * a) * (0.7 + 0.3 * (hy || 1))), wid: 0.66, col: "255,170,30", al: 0.52 },
+    { n: Math.round((13 + 8 * a) * (0.7 + 0.3 * (hy || 1))), wid: 0.24, col: "255,248,200", al: 0.75 }
+  ];
+  const rot = T * 0.3;
+  for (const L of rays) {
+    for (let i = 0; i < L.n; i++) {
+      const ang = rot + (i / L.n) * Math.PI * 2 + (r() - 0.5) * 0.14;
+      const half = (Math.PI / L.n) * L.wid * (0.6 + 0.8 * r());
+      const r0 = Math.min(W, H) * 0.03;
+      const r1 = R * (0.46 + 0.6 * r());
+      const al = clamp(L.al * amp * (0.55 + 0.65 * r()), 0, 1);
+      const rg = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+      rg.addColorStop(0.00, "rgba(" + L.col + "," + al + ")");
+      rg.addColorStop(0.28, "rgba(" + L.col + "," + (al * 0.66) + ")");
+      rg.addColorStop(0.58, "rgba(" + L.col + "," + (al * 0.26) + ")");
+      rg.addColorStop(1.00, "rgba(" + L.col + ",0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r1, ang - half, ang + half); ctx.closePath(); ctx.fill();
+    }
+  }
+
+  /* 3) アナモルフィックな横フレア */
+  const fl = Math.min(W, H) * (0.5 + 0.45 * a);
+  const fg = ctx.createLinearGradient(cx - fl, cy, cx + fl, cy);
+  fg.addColorStop(0.00, "rgba(80,170,255,0)");
+  fg.addColorStop(0.32, "rgba(130,214,255," + (0.14 * amp) + ")");
+  fg.addColorStop(0.50, "rgba(255,255,255," + (0.50 * amp) + ")");
+  fg.addColorStop(0.68, "rgba(130,214,255," + (0.14 * amp) + ")");
+  fg.addColorStop(1.00, "rgba(80,170,255,0)");
+  ctx.fillStyle = fg;
+  ctx.fillRect(cx - fl, cy - Math.max(0.8, W * 0.0035), fl * 2, Math.max(1.6, W * 0.007));
+  ctx.restore();
+}
+
+/* ---------------- 集中線（グラデ付きスピード線） ---------------- */
+function fxFocus(ctx, W, H, r, a, T, pose, hy) {
+  const cx = W / 2 + (pose ? pose.tx : 0), cy = H / 2 + (pose ? pose.ty : 0);
+  const R = Math.hypot(W, H);
+  const breathe = 1 + 0.045 * Math.sin(T * 12);
+  const inner = Math.min(W, H) * (0.32 - 0.05 * a) * breathe;
+  const n = Math.round((52 + 120 * a) * (0.6 + 0.4 * (hy || 1)));
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < n; i++) {
+    const ang = r() * Math.PI * 2 + T * 0.22;
+    const hero = r() < 0.10;
+    const spread = (0.0016 + 0.0125 * r()) * (0.6 + a * 0.9) * (hero ? 2.1 : 1);
+    const r0 = inner * (0.62 + r() * 0.85);
+    const r1 = R * (0.95 + r() * 0.55);
+    const q = r();
+    const col = hero ? "255,255,250" : (q < 0.30 ? "255,238,120" : (q < 0.66 ? "255,196,40" : "255,132,10"));
+    const aa = clamp((0.55 + 0.55 * r()) * (0.35 + a) * (hero ? 1.25 : 1), 0, 1);
+    const gx0 = cx + Math.cos(ang) * r0, gy0 = cy + Math.sin(ang) * r0;
+    const gx1 = cx + Math.cos(ang) * r1, gy1 = cy + Math.sin(ang) * r1;
+    const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    g.addColorStop(0.00, "rgba(" + col + "," + aa + ")");
+    g.addColorStop(0.30, "rgba(" + col + "," + (aa * 0.82) + ")");
+    g.addColorStop(0.62, "rgba(" + col + "," + (aa * 0.42) + ")");
+    g.addColorStop(0.86, "rgba(" + col + "," + (aa * 0.12) + ")");
+    g.addColorStop(1.00, "rgba(" + col + ",0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(gx0, gy0);
+    ctx.lineTo(cx + Math.cos(ang - spread) * r1, cy + Math.sin(ang - spread) * r1);
+    ctx.lineTo(cx + Math.cos(ang + spread) * r1, cy + Math.sin(ang + spread) * r1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  /* 中心の白熱（線の根元が光って見える） */
+  glowBlob(ctx, cx, cy, Math.min(W, H) * (0.30 + 0.10 * a), "255,255,250", "255,214,120", 0.30 * (0.3 + a));
+  glowBlob(ctx, cx, cy, Math.min(W, H) * (0.13 + 0.05 * a), "255,255,255", "255,246,210", 0.55 * (0.3 + a));
+  ctx.restore();
+}
+
+/* ---------------- 稲妻（フラクタル＋枝分かれ＋プラズマ） ---------------- */
+const BOLT_COLS = {
+  auto:   [{ glow: "158,62,255", core: "236,222,255" }, { glow: "40,180,255", core: "226,248,255" }],
+  purple: [{ glow: "168,44,255", core: "240,222,255" }],
+  blue:   [{ glow: "36,168,255", core: "228,248,255" }],
+  yellow: [{ glow: "255,208,40", core: "255,252,214" }]
+};
+
+function boltSeg(x0, y0, x1, y1, r, levels, jag) {
   let pts = [[x0, y0], [x1, y1]];
   let disp = Math.hypot(x1 - x0, y1 - y0) * jag;
-  for (let d = 0; d < depth; d++) {
+  for (let d = 0; d < levels; d++) {
     const np = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const A = pts[i], B = pts[i + 1];
       np.push(A);
-      const mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
       const dx = B[0] - A[0], dy = B[1] - A[1];
       const len = Math.hypot(dx, dy) || 1;
       const off = (r() - 0.5) * disp;
-      np.push([mx + (-dy / len) * off, my + (dx / len) * off]);
+      np.push([(A[0] + B[0]) / 2 + (-dy / len) * off, (A[1] + B[1]) / 2 + (dx / len) * off]);
     }
     np.push(pts[pts.length - 1]);
-    pts = np; disp *= 0.56;
+    pts = np;
+    disp *= 0.60;
   }
   return pts;
 }
-function strokeBolt(ctx, pts, w, col, core) {
-  core = core || "#ffffff";
+function makeBolt(x0, y0, x1, y1, r, opt) {
+  opt = opt || {};
+  const levels = opt.levels || 7;
+  const maxB = opt.maxBranch === undefined ? 4 : opt.maxBranch;
+  const pts = [];
+  const branches = [];
+  let seg = [[x0, y0], [x1, y1]];
+  let disp = Math.hypot(x1 - x0, y1 - y0) * (opt.jag || 0.34);
+  for (let d = 0; d < levels; d++) {
+    const np = [];
+    for (let i = 0; i < seg.length - 1; i++) {
+      const A = seg[i], B = seg[i + 1];
+      np.push(A);
+      const dx = B[0] - A[0], dy = B[1] - A[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const off = (r() - 0.5) * disp;
+      const P = [(A[0] + B[0]) / 2 + (-dy / len) * off, (A[1] + B[1]) / 2 + (dx / len) * off];
+      np.push(P);
+      /* 枝分かれ：細い二次雷を放射状に */
+      if (d >= 2 && d <= levels - 2 && branches.length < maxB && r() < 0.22) {
+        const base = Math.atan2(dy, dx);
+        const ang = base + (r() < 0.5 ? 1 : -1) * (0.22 + r() * 0.45);
+        const bl = len * (1.0 + r() * 1.3);
+        branches.push(boltSeg(P[0], P[1], P[0] + Math.cos(ang) * bl, P[1] + Math.sin(ang) * bl, r, 3, 0.30));
+      }
+    }
+    np.push(seg[seg.length - 1]);
+    seg = np;
+    disp *= 0.70;
+  }
+  /* 枝分かれが足りない時は先端付近から追加（放電らしさ） */
+  while (branches.length < Math.min(2, maxB) && seg.length > 6) {
+    const idx = Math.floor(r() * (seg.length - 3)) + 1;
+    const P = seg[idx], Q = seg[Math.min(seg.length - 1, idx + 2)];
+    const ang = Math.atan2(Q[1] - P[1], Q[0] - P[0]) + (r() - 0.5) * 1.9;
+    const bl = Math.hypot(Q[0] - P[0], Q[1] - P[1]) * (1.6 + r() * 2.0);
+    branches.push(boltSeg(P[0], P[1], P[0] + Math.cos(ang) * bl, P[1] + Math.sin(ang) * bl, r, 3, 0.42));
+  }
+  return { pts: seg, branches };
+}
+
+function strokePts(ctx, pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.stroke();
+}
+
+/* 多層プラズマ：中心が濃く外周へ滑らかに消えるよう、ガウス分布を段階に分解して重ねる
+   （ctx.filter の blur はソフトウェア描画で極端に遅いので使わない） */
+const PLASMA_RAMP = (() => {
+  const N = 13, R0 = 10.5, SIG = 0.48;
+  const C = (f) => Math.exp(-Math.pow(f / SIG, 2));
+  const out = [];
+  let prev = C(0);
+  for (let i = 0; i < N; i++) {
+    const f0 = i / N, f1 = (i + 1) / N;
+    const c0 = i === 0 ? 1 : C(f0);
+    const c1 = C(f1);
+    out.push([R0 * (1 - f0), Math.max(0, (c0 - c1)) * 0.95, i]);
+  }
+  return out;
+})();
+function strokePlasma(ctx, pts, w, glowCol, coreCol, alpha, simple) {
+  if (!(alpha > 0.005) || !(w > 0.05)) return;
   ctx.save();
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.globalCompositeOperation = "lighter";
-  ctx.shadowColor = col; ctx.shadowBlur = Math.max(10, w * 4.2);
-  ctx.strokeStyle = col; ctx.lineWidth = w * 2.4; ctx.globalAlpha = 0.90;
-  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = col; ctx.lineWidth = w * 1.05; ctx.globalAlpha = 1;
-  ctx.stroke();
-  ctx.strokeStyle = core; ctx.lineWidth = Math.max(0.9, w * 0.36);
-  ctx.stroke();
+  ctx.strokeStyle = "rgb(" + glowCol + ")";
+  for (let i = 0; i < PLASMA_RAMP.length; i++) {
+    const L = PLASMA_RAMP[i];
+    if (simple && (i % 2)) continue;
+    ctx.globalAlpha = clamp(L[1] * alpha * (simple ? 1.8 : 1), 0, 1);
+    ctx.lineWidth = Math.max(0.5, L[0] * w);
+    strokePts(ctx, pts);
+  }
+  /* 白熱コア → 極細ハイライト */
+  ctx.globalAlpha = clamp(0.55 * alpha, 0, 1);
+  ctx.strokeStyle = "rgb(" + coreCol + ")";
+  ctx.lineWidth = Math.max(0.8, w * 0.85);
+  strokePts(ctx, pts);
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.strokeStyle = "rgba(255,255,255,1)";
+  ctx.lineWidth = Math.max(0.5, w * 0.30);
+  strokePts(ctx, pts);
   ctx.restore();
 }
-function fxThunder(ctx, W, H, r, a, T, layer, pose) {
+
+function fxThunder(ctx, W, H, r, a, T, layer, pose, hy, adj) {
+  adj = adj || {};
+  const hyv = hy || 1;
   const flick = (Math.sin(T * 30) > -0.3) ? 1 : 0.55;
-  const n = Math.round(1 + 3 * a);
+  const ox = ((adj.thX || 0) / 100) * W * 0.40;
+  const angD = (adj.thAng || 0) * DEG;
+  const addN = (adj.thN || 0);
+  const wid = (adj.thW === undefined ? 100 : adj.thW) / 100;
+  const pat = BOLT_COLS[adj.thColor || "auto"] || BOLT_COLS.auto;
+  const pal = layer === "front" ? pat[pat.length - 1] : pat[0];
+
+  const n = clamp(Math.round((1 + 2.2 * a) * (0.7 + 0.45 * hyv)) + addN, 1, 10);
   const cx = W / 2 + (pose ? pose.tx : 0), cy = H / 2 + (pose ? pose.ty : 0);
-  const col = layer === "front" ? "rgba(0,190,255,1)" : "rgba(255,20,190,1)";
-  const core = layer === "front" ? "#ffffff" : "rgba(190,245,255,1)";
+
+  ctx.save();
+  if (angD) { ctx.translate(cx, cy); ctx.rotate(angD); ctx.translate(-cx, -cy); }
+  ctx.translate(ox, 0);
+
   for (let i = 0; i < n; i++) {
     const edge = Math.floor(r() * 4);
     let sx, sy;
-    if (edge === 0) { sx = r() * W; sy = -H * 0.08; }
-    else if (edge === 1) { sx = W * 1.05; sy = r() * H; }
-    else if (edge === 2) { sx = r() * W; sy = H * 1.08; }
-    else { sx = -W * 0.05; sy = r() * H; }
-    const tx = cx + (r() - 0.5) * W * 0.6;
-    const ty = cy + (r() - 0.5) * H * 0.6;
-    const w = (2.1 + r() * 2.6) * (0.72 + a * 0.78) * (W / 320) * flick;
-    const pts = boltPath(sx, sy, tx, ty, 5, r, 0.34);
-    strokeBolt(ctx, pts, w, col, core);
-    const bn = Math.floor(r() * 3);
-    for (let b = 0; b < bn; b++) {
-      const idx = Math.floor(r() * (pts.length - 3)) + 1;
-      const p = pts[idx], q = pts[Math.min(pts.length - 1, idx + 2)];
-      const ang = Math.atan2(q[1] - p[1], q[0] - p[0]) + (r() - 0.5) * 1.7;
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) * (1.2 + r() * 1.8);
-      strokeBolt(ctx, boltPath(p[0], p[1], p[0] + Math.cos(ang) * len, p[1] + Math.sin(ang) * len, 3, r, 0.4), w * 0.55, col, core);
+    if (edge === 0) { sx = r() * W; sy = -H * 0.10; }
+    else if (edge === 1) { sx = W * 1.06; sy = r() * H; }
+    else if (edge === 2) { sx = r() * W; sy = H * 1.10; }
+    else { sx = -W * 0.06; sy = r() * H; }
+    const tx = cx + (r() - 0.5) * W * 0.55;
+    const ty = cy + (r() - 0.5) * H * 0.55;
+    const w = (1.05 + r() * 1.35) * (0.80 + a * 0.5) * (W / 320) * wid * flick;
+
+    const bolt = makeBolt(sx, sy, tx, ty, r, {
+      jag: 0.52, levels: 5,
+      maxBranch: 2 + Math.round(a * 2 + (hyv - 1) * 1.5)
+    });
+    strokePlasma(ctx, bolt.pts, w, pal.glow, pal.core, 0.92);
+    for (let b = 0; b < bolt.branches.length; b++) {
+      strokePlasma(ctx, bolt.branches[b], w * (0.46 + 0.16 * r()), pal.glow, pal.core, 0.62, true);
+    }
+    /* 着弾点の放電スパーク */
+    glowBlob(ctx, tx, ty, w * 11, pal.core, pal.glow, (layer === "front" ? 0.30 : 0.42) * flick);
+    const ns = 4 + Math.round(3 * a);
+    for (let s = 0; s < ns; s++) {
+      const sa = r() * Math.PI * 2;
+      const sl = w * (2.5 + r() * 9);
+      strokePlasma(ctx, boltSeg(tx, ty, tx + Math.cos(sa) * sl, ty + Math.sin(sa) * sl, r, 2, 0.55), w * 0.34, pal.glow, pal.core, 0.5 * flick);
     }
   }
+  ctx.restore();
 }
 
-function star4(ctx, x, y, rr) {
+/* ---------------- キラキラ閃光（レンズフレア＋ボケ） ---------------- */
+function fxSparkle(ctx, W, H, r, a, T, hy) {
+  const n = Math.round((8 + 14 * a) * (0.6 + 0.32 * (hy || 1)));
+  const cx = W / 2, cy = H / 2;
+  const unit = Math.min(W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  /* 画面全体の大きな閃光（中心から拡がる） */
+  glowBlob(ctx, cx, cy, unit * 0.80, "255,252,225", "255,190,90", 0.09 * a * (1 + (hy || 1) * 0.2));
+  /* 奥のボケ玉（大きく淡い） */
+  const bk = Math.round((6 + 10 * a) * (0.7 + 0.4 * (hy || 1)));
+  for (let i = 0; i < bk; i++) {
+    const x = r() * W, y = r() * H;
+    const rr = unit * (0.04 + r() * 0.12) * (0.7 + 0.5 * a);
+    glowBlob(ctx, x, y, rr, "255,248,215", "255,170,70", 0.16 * a * (0.4 + r()));
+  }
+  /* 主役の十字フレア */
+  for (let i = 0; i < n; i++) {
+    const ang = r() * Math.PI * 2;
+    const rad = unit * (0.10 + Math.pow(r(), 0.65) * 0.55);
+    const x = cx + Math.cos(ang) * rad * 1.15;
+    const y = cy + Math.sin(ang) * rad * 0.9;
+    const tw = 0.55 + 0.45 * Math.sin(T * 9 + i * 2.1);
+    const rr = unit * (0.012 + Math.pow(r(), 2.0) * 0.030) * (0.7 + a * 0.7) * (0.6 + 0.7 * tw);
+    const warm = i % 3 === 0 ? "255,226,170" : "200,238,255";
+    lensFlare(ctx, x, y, rr, (r() - 0.5) * 0.5 + i * 0.4, clamp(a * (0.55 + 0.65 * tw) / (0.72 + 0.22 * (hy || 1)), 0, 1), warm);
+  }
+  /* 舞い上がる微粒子 */
+  const sp = Math.round((10 + 18 * a) * (0.7 + 0.4 * (hy || 1)));
+  for (let i = 0; i < sp; i++) {
+    const ph = r();
+    const x = r() * W;
+    const y = H - (((ph + T * (0.12 + r() * 0.2)) % 1) * H * 1.05);
+    const rr = unit * (0.0035 + r() * 0.006) * (0.7 + a * 0.6);
+    glowBlob(ctx, x, y, rr * 6, "255,255,240", "255,200,120", (0.5 + 0.5 * Math.sin(T * 7 + ph * 12)) * a * 0.85);
+  }
+  ctx.restore();
+}
+
+/* ---------------- 炎（有機的な炎舌＋火の粉） ---------------- */
+const FLAME_PAL = {
+  fire: { core: "255,255,242", hot: "255,242,170", mid: "255,150,26", deep: "226,36,0", out: "120,0,0",
+          aura0: "255,150,40", aura1: "190,10,0" },
+  blue: { core: "188,244,255", hot: "140,232,255", mid: "20,120,255", deep: "0,40,200", out: "0,8,70",
+          aura0: "60,170,255", aura1: "0,20,140" },
+  gold: { core: "255,255,236", hot: "255,244,160", mid: "255,196,24", deep: "228,116,0", out: "110,40,0",
+          aura0: "255,210,60", aura1: "150,70,0" }
+};
+
+function flameTongue(ctx, x, baseY, h, w, pal, alpha, T, ph) {
+  if (h < 2 || w < 1 || alpha <= 0.004) return;
+  const steps = 7;
+  const sway = w * 0.85;
+  const Lp = [], Rp = [];
+  for (let i = 0; i <= steps; i++) {
+    const p = i / steps;
+    const y = baseY - h * p;
+    const wob = (Math.sin(T * 2.1 + ph + p * 5.2) * 0.62 + Math.sin(T * 4.7 + ph * 1.7 + p * 9.4) * 0.38)
+      * sway * Math.pow(p, 1.1);
+    const cw = w * Math.pow(Math.max(0, 1 - p), 0.55) * (0.34 + 0.66 * Math.sin(Math.PI * Math.min(1, 0.10 + p * 0.86)));
+    Lp.push([x + wob - cw * 0.5, y]);
+    Rp.push([x + wob + cw * 0.5, y]);
+  }
   ctx.beginPath();
-  ctx.moveTo(0, -rr);
-  ctx.quadraticCurveTo(rr * 0.09, -rr * 0.09, rr, 0);
-  ctx.quadraticCurveTo(rr * 0.09, rr * 0.09, 0, rr);
-  ctx.quadraticCurveTo(-rr * 0.09, rr * 0.09, -rr, 0);
-  ctx.quadraticCurveTo(-rr * 0.09, -rr * 0.09, 0, -rr);
+  ctx.moveTo(Lp[0][0], Lp[0][1]);
+  for (let i = 1; i <= steps; i++) {
+    const a0 = Lp[i - 1], a1 = Lp[i];
+    ctx.quadraticCurveTo(a0[0], (a0[1] + a1[1]) / 2, (a0[0] + a1[0]) / 2, a1[1]);
+  }
+  for (let i = steps; i >= 1; i--) {
+    const a0 = Rp[i], a1 = Rp[i - 1];
+    ctx.quadraticCurveTo(a0[0], (a0[1] + a1[1]) / 2, (a0[0] + a1[0]) / 2, a1[1]);
+  }
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, baseY, 0, baseY - h);
+  g.addColorStop(0.00, "rgba(" + pal.core + "," + clamp(alpha, 0, 1) + ")");
+  g.addColorStop(0.09, "rgba(" + pal.hot + "," + clamp(alpha * 0.88, 0, 1) + ")");
+  g.addColorStop(0.28, "rgba(" + pal.mid + "," + clamp(alpha * 0.70, 0, 1) + ")");
+  g.addColorStop(0.56, "rgba(" + pal.deep + "," + clamp(alpha * 0.40, 0, 1) + ")");
+  g.addColorStop(0.82, "rgba(" + pal.out + "," + clamp(alpha * 0.14, 0, 1) + ")");
+  g.addColorStop(1.00, "rgba(" + pal.out + ",0)");
+  ctx.fillStyle = g;
   ctx.fill();
 }
-function fxSparkle(ctx, W, H, r, a, T) {
-  const n = Math.round(7 + 16 * a);
-  const cx = W / 2, cy = H / 2;
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  for (let i = 0; i < n; i++) {
-    const ang = r() * Math.PI * 2;
-    const rad = Math.min(W, H) * (0.14 + Math.pow(r(), 0.7) * 0.55);
-    const x = cx + Math.cos(ang) * rad * 1.1;
-    const y = cy + Math.sin(ang) * rad * 0.88;
-    const tw = 0.55 + 0.45 * Math.sin(T * 9 + i * 2.1);
-    const rr = Math.min(W, H) * (0.009 + Math.pow(r(), 2) * 0.032) * (0.65 + a * 0.75) * tw;
-    ctx.save(); ctx.translate(x, y);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rr * 3.6);
-    g.addColorStop(0, "rgba(255,252,220,1)");
-    g.addColorStop(0.30, "rgba(255,206,0,0.72)");
-    g.addColorStop(0.65, "rgba(255,120,0,0.22)");
-    g.addColorStop(1, "rgba(255,90,0,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rr * 3.6, 0, Math.PI * 2); ctx.fill();
-    // カラーの十字フレア（マゼンタ／シアン／金）を混ぜてギラつかせる
-    if (i % 3 === 0 && rr > Math.min(W, H) * 0.016) {
-      const cc = ["255,0,140", "0,220,255", "255,220,0"][i % 6 === 0 ? 0 : (i % 2 ? 1 : 2)];
-      const lw = Math.min(W, H) * 0.34 * (0.6 + 0.6 * tw);
-      const cg = ctx.createLinearGradient(-lw, 0, lw, 0);
-      cg.addColorStop(0, "rgba(" + cc + ",0)");
-      cg.addColorStop(0.5, "rgba(" + cc + ",0.85)");
-      cg.addColorStop(1, "rgba(" + cc + ",0)");
-      ctx.fillStyle = cg;
-      ctx.fillRect(-lw, -Math.max(0.8, rr * 0.11), lw * 2, Math.max(1.6, rr * 0.22));
-    }
-    ctx.fillStyle = "rgba(255,255,255,1)"; star4(ctx, 0, 0, rr);
-    ctx.restore();
-  }
-  // anamorphic lens flare
-  const fl = Math.round(1 + 2 * a);
-  for (let i = 0; i < fl; i++) {
-    const x = cx + (r() - 0.5) * W * 0.9;
-    const y = cy + (r() - 0.5) * H * 0.75;
-    const len = Math.min(W, H) * (0.30 + r() * 0.35);
-    const g = ctx.createLinearGradient(x - len, y, x + len, y);
-    g.addColorStop(0, "rgba(80,180,255,0)");
-    g.addColorStop(0.35, "rgba(120,210,255," + (0.30 * a) + ")");
-    g.addColorStop(0.5, "rgba(255,255,255," + (0.95 * a) + ")");
-    g.addColorStop(0.65, "rgba(120,210,255," + (0.30 * a) + ")");
-    g.addColorStop(1, "rgba(80,180,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(x - len, y - Math.max(1.2, W * 0.006), len * 2, Math.max(2.4, W * 0.012));
-  }
-  // bokeh
-  const bk = Math.round(6 + 12 * a);
-  for (let i = 0; i < bk; i++) {
-    const x = r() * W;
-    const y = ((r() * H) + T * 8 * (0.3 + r())) % H;
-    const rr = (2 + r() * 7) * (0.6 + a * 0.7);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
-    g.addColorStop(0, "rgba(255,255,255," + (0.35 * a) + ")");
-    g.addColorStop(0.7, "rgba(255,230,150," + (0.16 * a) + ")");
-    g.addColorStop(1, "rgba(255,200,80,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-}
 
-function fxFlame(ctx, W, H, r, a, T, pose) {
-  const cx = W / 2, baseY = H * 0.96;
+function fxFlame(ctx, W, H, r, a, T, pose, hy, adj) {
+  adj = adj || {};
+  const hM = (adj.flH === undefined ? 100 : adj.flH) / 100;
+  const wM = (adj.flW === undefined ? 100 : adj.flW) / 100;
+  const full = adj.flPos === "full";
+  const pal = FLAME_PAL[adj.flColor === "blue" ? "blue" : (adj.flColor === "gold" ? "gold" : "fire")];
+  const hyv = hy || 1;
+  const cx = W / 2, baseY = full ? H * 1.04 : H * 0.985;
+  const hK = (0.60 + 0.70 * a) * hM * (full ? 1.10 : 1);
+
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  const aura = ctx.createRadialGradient(cx, H * 0.55, 0, cx, H * 0.55, Math.max(W, H) * 0.6);
-  aura.addColorStop(0, "rgba(255,140,0," + (0.46 * a) + ")");
-  aura.addColorStop(0.45, "rgba(255,60,0," + (0.28 * a) + ")");
-  aura.addColorStop(0.75, "rgba(220,0,0," + (0.14 * a) + ")");
-  aura.addColorStop(1, "rgba(180,0,0,0)");
+
+  /* 1) 炎のオーラ（下から上へ溶ける） */
+  const aura = ctx.createLinearGradient(0, full ? -H * 0.15 : H * 0.05, 0, H * 1.02);
+  aura.addColorStop(0.00, "rgba(" + pal.aura1 + ",0)");
+  aura.addColorStop(0.34, "rgba(" + pal.aura1 + "," + clamp(0.05 * a, 0, 1) + ")");
+  aura.addColorStop(0.62, "rgba(" + pal.mid + "," + clamp(0.12 * a, 0, 1) + ")");
+  aura.addColorStop(0.86, "rgba(" + pal.aura0 + "," + clamp((full ? 0.16 : 0.24) * a, 0, 1) + ")");
+  aura.addColorStop(1.00, "rgba(" + pal.aura0 + "," + clamp((full ? 0.20 : 0.30) * a, 0, 1) + ")");
   ctx.fillStyle = aura; ctx.fillRect(0, 0, W, H);
+  const ar = Math.max(W, H) * (full ? 0.95 : 0.72);
+  const cyA = full ? H * 0.86 : H * 0.95;
+  const rg = ctx.createRadialGradient(cx, cyA, 0, cx, cyA, ar);
+  rg.addColorStop(0.00, "rgba(" + pal.aura0 + "," + clamp(0.30 * a, 0, 1) + ")");
+  rg.addColorStop(0.40, "rgba(" + pal.mid + "," + clamp(0.14 * a, 0, 1) + ")");
+  rg.addColorStop(0.72, "rgba(" + pal.aura1 + "," + clamp(0.05 * a, 0, 1) + ")");
+  rg.addColorStop(1.00, "rgba(" + pal.aura1 + ",0)");
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
 
-  const tongues = Math.round(10 + 18 * a);
-  for (let i = 0; i < tongues; i++) {
+  /* 2) 奥の大きな炎舌（低輝度・広い） */
+  const nBack = Math.round((11 + 12 * a) * (0.7 + 0.35 * hyv));
+  for (let i = 0; i < nBack; i++) {
     const ph = r() * 6.28;
-    const wob = Math.sin(T * 5 + ph) * W * 0.012;
-    const x = cx + (r() - 0.5) * W * 1.1 + wob;
-    const h = H * (0.25 + 0.55 * r()) * (0.55 + a * 0.75) * (0.85 + 0.15 * Math.sin(T * 6 + ph));
-    const w = W * (0.05 + 0.10 * r());
-    const grad = ctx.createLinearGradient(0, baseY, 0, baseY - h);
-    grad.addColorStop(0, "rgba(255,10,0,0)");
-    grad.addColorStop(0.10, "rgba(255,40,0," + (0.78 * a) + ")");
-    grad.addColorStop(0.42, "rgba(255,110,0," + (0.84 * a) + ")");
-    grad.addColorStop(0.74, "rgba(255,214,0," + (0.90 * a) + ")");
-    grad.addColorStop(1, "rgba(255,255,230," + (0.96 * a) + ")");
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2, baseY);
-    ctx.bezierCurveTo(x - w * .55, baseY - h * .38, x - w * .05, baseY - h * .62, x + Math.sin(T * 7 + ph) * w * .3, baseY - h);
-    ctx.bezierCurveTo(x + w * .55, baseY - h * .55, x + w * .35, baseY - h * .26, x + w / 2, baseY);
-    ctx.closePath(); ctx.fill();
+    const x = cx + (r() - 0.5) * W * (full ? 1.55 : 1.15) * wM;
+    const h = H * (0.20 + 0.32 * r()) * hK;
+    const w = W * (0.11 + 0.13 * r()) * wM;
+    flameTongue(ctx, x, baseY, h, w, pal, 0.17, T, ph);
   }
-  const sparks = Math.round(18 + 34 * a);
-  for (let i = 0; i < sparks; i++) {
+
+  /* 3) 手前の中くらいの炎舌（主役・明るい） */
+  const nMid2 = Math.round((12 + 14 * a) * (0.7 + 0.35 * hyv));
+  for (let i = 0; i < nMid2; i++) {
+    const ph = r() * 6.28;
+    const x = cx + (r() - 0.5) * W * (full ? 1.25 : 0.90) * wM;
+    const h = H * (0.15 + 0.26 * r()) * hK * (0.85 + 0.15 * Math.sin(T * 6 + ph));
+    const w = W * (0.075 + 0.095 * r()) * wM;
+    flameTongue(ctx, x, baseY, h, w, pal, 0.34, T, ph);
+  }
+
+  /* 4) 白熱コア（根元の細く明るい炎） */
+  const nCore = Math.round((6 + 8 * a) * (0.7 + 0.3 * hyv));
+  for (let i = 0; i < nCore; i++) {
+    const ph = r() * 6.28;
+    const x = cx + (r() - 0.5) * W * 0.62 * wM;
+    const h = H * (0.09 + 0.17 * r()) * hK;
+    const w = W * (0.045 + 0.05 * r()) * wM;
+    flameTongue(ctx, x, baseY, h, w, { core: pal.core, hot: "255,255,235", mid: pal.hot, deep: pal.mid, out: pal.deep }, 0.48, T, ph);
+  }
+
+  /* 5) 立ち上る火の粉（エンバー） */
+  const nEm = Math.round((18 + 34 * a) * (0.7 + 0.4 * hyv));
+  for (let i = 0; i < nEm; i++) {
     const ph = r();
-    const x = cx + (r() - 0.5) * W * 1.0;
-    const prog = (T * (0.45 + ph * 0.5) + ph) % 1;
-    const y = baseY - prog * H * 0.95;
-    const rr = (1.1 + r() * 2.8) * (1 - prog * 0.6);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, rr * 3.4);
-    g.addColorStop(0, "rgba(255,252,190," + (1 * a * (1 - prog * 0.4)) + ")");
-    g.addColorStop(0.4, "rgba(255,180,0," + (0.7 * a * (1 - prog * 0.5)) + ")");
-    g.addColorStop(1, "rgba(255,80,0,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rr * 3.4, 0, Math.PI * 2); ctx.fill();
+    const spd = 0.22 + r() * 0.5;
+    const p = (ph + T * spd) % 1;
+    const x0 = cx + (r() - 0.5) * W * (full ? 1.3 : 0.95) * wM;
+    const y = baseY - p * H * (full ? 1.15 : 0.9) * hK;
+    const x = x0 + Math.sin(p * 7 + ph * 9) * W * 0.022;
+    const fade = (1 - p) * Math.min(1, p * 8);
+    const rr = (0.7 + r() * 2.0) * Math.max(0.4, 1 - p * 0.55);
+    glowBlob(ctx, x, y, rr * 5.0, "255,236,170", pal.mid, clamp(a * fade * 0.75, 0, 1));
+    glowBlob(ctx, x, y, rr * 1.4, "255,255,250", pal.hot, clamp(a * fade, 0, 1));
   }
   ctx.restore();
 }
-
-function fxShock(ctx, W, H, r, a, T, pose) {
-  const cx = W / 2 + (pose ? pose.tx : 0), cy = H / 2 + (pose ? pose.ty : 0);
-  ctx.save();
-  const rings = 3;
-  for (let i = 0; i < rings; i++) {
-    const p = ((T * 1.25 + i / rings) % 1);
-    const rr = Math.min(W, H) * (0.18 + p * 0.62);
-    const al = (1 - p) * 0.95 * a;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rr * 1.18, rr * 0.86, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255,235,120," + (al * 0.55) + ")";
-    ctx.lineWidth = Math.max(4, (1 - p) * 17);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,60,0," + al + ")";
-    ctx.lineWidth = Math.max(2.4, (1 - p) * 10);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255," + al + ")";
-    ctx.lineWidth = Math.max(1.4, (1 - p) * 4.2);
-    ctx.stroke();
-  }
-  const shards = Math.round(14 + 28 * a);
-  for (let i = 0; i < shards; i++) {
-    const ang = r() * Math.PI * 2;
-    const p = ((T * 0.9 + r()) % 1);
-    const rad = Math.min(W, H) * (0.16 + p * 0.6);
-    const x = cx + Math.cos(ang) * rad * 1.15;
-    const y = cy + Math.sin(ang) * rad * 0.85;
-    const s = (1.5 + r() * 4.5) * (0.5 + a * 0.6) * (1 - p * 0.5);
-    ctx.save();
-    ctx.translate(x, y); ctx.rotate(r() * 6.28 + T * 2);
-    ctx.beginPath(); ctx.moveTo(-s, -s * .5); ctx.lineTo(s * .9, -s * .2); ctx.lineTo(s * .2, s * .8); ctx.closePath();
-    ctx.fillStyle = "rgba(255,226,0," + (0.95 * (1 - p)) + ")"; ctx.fill();
-    ctx.strokeStyle = "rgba(120,20,0,0.55)"; ctx.lineWidth = 1.1; ctx.stroke();
-    ctx.restore();
-  }
-  ctx.restore();
-}
-
-/* 金貨・紙吹雪（パーティクル） */
-function fxCoins(ctx, W, H, r, a, T) {
-  if (a <= 0.01) return;
-  const n = Math.round(14 + 42 * a);
-  const unit = Math.min(W, H);
-  const cols = ["#ffd000", "#ff1a1a", "#ffffff", "#ff7a00", "#ffe680", "#ff2fb0"];
-  ctx.save();
-  for (let i = 0; i < n; i++) {
-    const coin = r() < 0.58;
-    const ph = r();
-    const speed = 0.34 + r() * 0.8;
-    const x0 = W * (0.03 + 0.94 * r());
-    const sway = (r() - 0.5) * W * 0.2;
-    const sz = unit * (0.026 + r() * 0.03) * (coin ? 1 : 1.1);
-    const p = (ph + T * speed * 0.42) % 1;
-    const y = -H * 0.2 + p * H * 1.4;
-    const x = x0 + Math.sin(p * Math.PI * 2.2 + ph * 9) * sway;
-    const rot = (p * 3 + ph) * 2.6;
-    const fade = Math.min(1, Math.sin(p * Math.PI) * 2.6);
-    ctx.globalAlpha = clamp(a * 1.2, 0, 1) * fade;
-    if (coin) {
-      const spin = Math.abs(Math.cos(rot * 1.7));
-      const cw = sz * (0.22 + 0.78 * spin);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(rot) * 0.4);
-      const g = ctx.createLinearGradient(-cw, -sz, cw, sz);
-      g.addColorStop(0, "#ffffff"); g.addColorStop(0.34, "#ffd000"); g.addColorStop(0.70, "#cc7a00"); g.addColorStop(1, "#ffe97a");
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(0, 0, cw, sz, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(110,55,0,.9)"; ctx.lineWidth = Math.max(0.7, sz * 0.11); ctx.stroke();
-      if (cw > sz * 0.42) {
-        ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = Math.max(0.5, sz * 0.07);
-        ctx.beginPath(); ctx.ellipse(0, 0, cw * 0.6, sz * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-      ctx.fillStyle = cols[(i + Math.floor(ph * 10)) % cols.length];
-      ctx.fillRect(-sz * 0.6, -sz * 0.26, sz * 1.2, sz * 0.52);
-      ctx.restore();
-    }
-  }
-  ctx.restore();
-  ctx.globalAlpha = 1;
-}
-
-/* 氷の破片（鋭い結晶） */
-function fxIce(ctx, W, H, r, a, T) {
-  if (a <= 0.01) return;
-  const n = Math.round(10 + 22 * a);
-  const unit = Math.min(W, H);
-  ctx.save();
-  for (let i = 0; i < n; i++) {
-    const ph = r();
-    const speed = 0.25 + r() * 0.55;
-    const x0 = W * (0.02 + 0.96 * r());
-    const sz = unit * (0.05 + r() * 0.09);
-    const p = (ph + T * speed * 0.3) % 1;
-    const y = -H * 0.15 + p * H * 1.3;
-    const x = x0 + Math.sin(p * Math.PI * 1.8 + ph * 7) * W * 0.05;
-    const rot = ph * 6 + T * (0.6 + ph);
-    const fade = Math.min(1, Math.sin(p * Math.PI) * 3.0);
-    ctx.globalAlpha = clamp(a * 1.1, 0, 1) * fade;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-    const g = ctx.createLinearGradient(-sz, -sz, sz, sz);
-    g.addColorStop(0, "rgba(255,255,255,1)");
-    g.addColorStop(0.40, "rgba(90,230,255,.95)");
-    g.addColorStop(1, "rgba(0,90,210,.75)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(0, -sz);
-    ctx.lineTo(sz * 0.42, -sz * 0.1);
-    ctx.lineTo(sz * 0.16, sz);
-    ctx.lineTo(-sz * 0.3, sz * 0.25);
-    ctx.lineTo(-sz * 0.22, -sz * 0.45);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = Math.max(0.5, sz * 0.06); ctx.stroke();
-    ctx.restore();
-  }
-  ctx.restore();
-  ctx.globalAlpha = 1;
-}
-
-/* 縁が虹色に光る */
+/* 縁が虹色に光る（STORY / レインボー用） */
 function rainbowRim(ctx, S, W, H, pose, amt) {
   if (amt <= 0.01) return;
   if (!glossCanvas || glossCanvas.width !== ctx.canvas.width || glossCanvas.height !== ctx.canvas.height) {
@@ -1256,35 +1474,218 @@ function rainbowRim(ctx, S, W, H, pose, amt) {
   g.globalCompositeOperation = "source-over";
   g.restore();
   ctx.save();
+  ctx.globalCompositeOperation = "lighter";
   ctx.globalAlpha = clamp(amt, 0, 1) * 0.9;
   ctx.drawImage(glossCanvas, 0, 0, W, H);
   ctx.restore();
 }
 
+/* ---------------- 衝撃波（白熱リング＋色ブラー＋飛沫） ---------------- */
+function fxShock(ctx, W, H, r, a, T, pose, hy) {
+  const cx = W / 2 + (pose ? pose.tx : 0), cy = H / 2 + (pose ? pose.ty : 0);
+  const unit = Math.min(W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const rings = 2 + (hy > 1.5 ? 1 : 0);
+  const ell = (rx, ry) => { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); };
+  for (let i = 0; i < rings; i++) {
+    const p = ((T * 1.05 + i / rings) % 1);
+    const rr = unit * (0.10 + p * 0.80);
+    const al = clamp((1 - p) * (1 - p) * a * 1.5, 0, 1);
+    if (al <= 0.004) continue;
+    const rx = rr * 1.18, ry = rr * 0.88;
+    const wCore = Math.max(1.1, unit * 0.011 * (1 - p * 0.45));
+    /* リング内側のほのかな光（中心ほど明るい・外周へ溶ける） */
+    const g = ctx.createRadialGradient(cx, cy, rr * 0.30, cx, cy, rr * 1.10);
+    g.addColorStop(0.00, "rgba(255,220,150," + (al * 0.06) + ")");
+    g.addColorStop(0.55, "rgba(255,236,190," + (al * 0.045) + ")");
+    g.addColorStop(0.86, "rgba(255,248,225," + (al * 0.10) + ")");
+    g.addColorStop(1.00, "rgba(255,210,120,0)");
+    ctx.fillStyle = g;
+    ell(rx, ry); ctx.fill();
+    /* 芯：橙ブラー → 黄 → 白熱の極細 */
+    ell(rx, ry);
+    ctx.strokeStyle = "rgba(255,132,16," + clamp(al * 0.34, 0, 1) + ")";
+    ctx.lineWidth = wCore * 8; ctx.stroke();
+    ell(rx, ry);
+    ctx.strokeStyle = "rgba(255,226,140," + clamp(al * 0.60, 0, 1) + ")";
+    ctx.lineWidth = wCore * 3.2; ctx.stroke();
+    ell(rx, ry);
+    ctx.strokeStyle = "rgba(255,255,255," + al + ")";
+    ctx.lineWidth = wCore * 1.6; ctx.stroke();
+    /* 歪み（リングの内側に薄い二重線） */
+    ell(rx * 0.94, ry * 0.94);
+    ctx.strokeStyle = "rgba(255,255,255," + clamp(al * 0.18, 0, 1) + ")";
+    ctx.lineWidth = Math.max(0.6, wCore * 0.5); ctx.stroke();
+  }
+  /* 放射飛沫（先が細いストリーク） */
+  const shards = Math.round((14 + 26 * a) * (0.65 + 0.45 * (hy || 1)));
+  for (let i = 0; i < shards; i++) {
+    const ang = r() * Math.PI * 2;
+    const p = ((T * 0.85 + r()) % 1);
+    const rad = unit * (0.15 + p * 0.62);
+    const x = cx + Math.cos(ang) * rad * 1.2;
+    const y = cy + Math.sin(ang) * rad * 0.88;
+    const len = unit * (0.03 + r() * 0.07) * (1 - p * 0.6);
+    const al = clamp((1 - p) * a * 1.2, 0, 1);
+    const g2 = ctx.createLinearGradient(x - Math.cos(ang) * len, y - Math.sin(ang) * len, x, y);
+    g2.addColorStop(0, "rgba(255,200,90,0)");
+    g2.addColorStop(0.55, "rgba(255,236,170," + (al * 0.75) + ")");
+    g2.addColorStop(1, "rgba(255,255,255," + al + ")");
+    ctx.strokeStyle = g2;
+    ctx.lineWidth = Math.max(0.8, unit * 0.008 * (1 - p * 0.5));
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - Math.cos(ang) * len, y - Math.sin(ang) * len);
+    ctx.lineTo(x, y); ctx.stroke();
+    glowBlob(ctx, x, y, unit * 0.016 * (1 - p), "255,255,245", "255,180,80", al * 0.9);
+  }
+  ctx.restore();
+}
+
+/* 金貨・紙吹雪 */
+function fxCoins(ctx, W, H, r, a, T, hy) {
+  if (a <= 0.01) return;
+  const n = Math.round((14 + 40 * a) * (0.6 + 0.45 * (hy || 1)));
+  const unit = Math.min(W, H);
+  const cols = ["#ffd000", "#ff1a1a", "#ffffff", "#ff7a00", "#ffe680", "#ff2fb0"];
+  ctx.save();
+  for (let i = 0; i < n; i++) {
+    const coin = r() < 0.58;
+    const ph = r();
+    const speed = 0.34 + r() * 0.8;
+    const x0 = W * (0.03 + 0.94 * r());
+    const sway = (r() - 0.5) * W * 0.2;
+    const sz = unit * (0.026 + r() * 0.03) * (coin ? 1 : 1.1);
+    const p = (ph + T * speed * 0.42) % 1;
+    const y = -H * 0.2 + p * H * 1.4;
+    const x = x0 + Math.sin(p * Math.PI * 2.2 + ph * 9) * sway;
+    const rot = (p * 3 + ph) * 2.6;
+    const fade = Math.min(1, Math.sin(p * Math.PI) * 2.6);
+    const al = clamp(a * 1.2, 0, 1) * fade;
+    ctx.globalAlpha = al;
+    if (coin) {
+      const spin = Math.abs(Math.cos(rot * 1.7));
+      const cw = sz * (0.22 + 0.78 * spin);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(rot) * 0.4);
+      /* 後光 */
+      ctx.globalCompositeOperation = "lighter";
+      glowBlob(ctx, 0, 0, sz * 3.0, "255,235,150", "255,170,0", al * 0.16);
+      ctx.globalCompositeOperation = "source-over";
+      const g = ctx.createLinearGradient(-cw, -sz, cw, sz);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(0.26, "#fff6b0"); g.addColorStop(0.52, "#ffd000");
+      g.addColorStop(0.76, "#c87500"); g.addColorStop(1, "#ffe97a");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(0, 0, cw, sz, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(110,55,0,.85)"; ctx.lineWidth = Math.max(0.7, sz * 0.10); ctx.stroke();
+      if (cw > sz * 0.42) {
+        ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = Math.max(0.5, sz * 0.07);
+        ctx.beginPath(); ctx.ellipse(0, 0, cw * 0.6, sz * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.globalAlpha = al;
+    } else {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+      ctx.scale(1, Math.max(0.25, Math.abs(Math.cos(rot * 1.3))));
+      ctx.fillStyle = cols[(i + Math.floor(ph * 10)) % cols.length];
+      ctx.fillRect(-sz * 0.6, -sz * 0.26, sz * 1.2, sz * 0.52);
+      ctx.restore();
+      ctx.globalAlpha = al;
+    }
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/* 氷の破片 */
+function fxIce(ctx, W, H, r, a, T, hy) {
+  if (a <= 0.01) return;
+  const n = Math.round((10 + 22 * a) * (0.65 + 0.4 * (hy || 1)));
+  const unit = Math.min(W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  /* 冷気のもや */
+  const mist = ctx.createRadialGradient(W / 2, H * 0.6, 0, W / 2, H * 0.6, Math.max(W, H) * 0.7);
+  mist.addColorStop(0, "rgba(120,220,255," + (0.06 * a) + ")");
+  mist.addColorStop(0.6, "rgba(40,120,255," + (0.05 * a) + ")");
+  mist.addColorStop(1, "rgba(0,40,120,0)");
+  ctx.fillStyle = mist; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "source-over";
+  for (let i = 0; i < n; i++) {
+    const ph = r();
+    const speed = 0.25 + r() * 0.55;
+    const x0 = W * (0.02 + 0.96 * r());
+    const sz = unit * (0.05 + r() * 0.09);
+    const p = (ph + T * speed * 0.3) % 1;
+    const y = -H * 0.15 + p * H * 1.3;
+    const x = x0 + Math.sin(p * Math.PI * 1.8 + ph * 7) * W * 0.05;
+    const rot = ph * 6 + T * (0.6 + ph);
+    const fade = Math.min(1, Math.sin(p * Math.PI) * 3.0);
+    const al = clamp(a * 1.1, 0, 1) * fade;
+    ctx.globalAlpha = al;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.globalCompositeOperation = "lighter";
+    glowBlob(ctx, 0, 0, sz * 2.6, "190,245,255", "30,120,255", al * 0.28);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = al;
+    const g = ctx.createLinearGradient(-sz, -sz, sz, sz);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.32, "rgba(210,248,255,.98)");
+    g.addColorStop(0.66, "rgba(80,214,255,.92)");
+    g.addColorStop(1, "rgba(0,80,200,.78)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -sz);
+    ctx.lineTo(sz * 0.42, -sz * 0.1);
+    ctx.lineTo(sz * 0.16, sz);
+    ctx.lineTo(-sz * 0.3, sz * 0.25);
+    ctx.lineTo(-sz * 0.22, -sz * 0.45);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = Math.max(0.5, sz * 0.05); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -sz); ctx.lineTo(sz * 0.02, sz * 0.5);
+    ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(0.4, sz * 0.035); ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = al;
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/* 衝撃の着弾（多層リング＋バースト光条） */
 function fxImpact(ctx, W, H, amt, pal) {
   const cx = W / 2, cy = H / 2;
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  const R = Math.min(W, H) * (0.35 + (1 - amt) * 0.55);
-  const g = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R * 1.05);
-  g.addColorStop(0, "rgba(255,255,255,0)");
-  g.addColorStop(0.45, "rgba(255,246,150," + (0.95 * amt) + ")");
-  g.addColorStop(0.62, "rgba(255,170,0," + (0.65 * amt) + ")");
-  g.addColorStop(1, "rgba(255,90,0,0)");
+  const R = Math.min(W, H) * (0.32 + (1 - amt) * 0.6);
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.1);
+  g.addColorStop(0.00, "rgba(255,255,255," + clamp(0.95 * amt, 0, 1) + ")");
+  g.addColorStop(0.18, "rgba(255,252,220," + clamp(0.80 * amt, 0, 1) + ")");
+  g.addColorStop(0.42, "rgba(255,214,110," + clamp(0.45 * amt, 0, 1) + ")");
+  g.addColorStop(0.70, "rgba(255,140,20," + clamp(0.20 * amt, 0, 1) + ")");
+  g.addColorStop(1.00, "rgba(255,90,0,0)");
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(cx, cy, R * 1.05, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2); ctx.fill();
 
-  // burst rays
-  const n = 26;
+  /* 光条（先細り＋グラデ） */
+  const n = 30;
   for (let i = 0; i < n; i++) {
     const ang = (i / n) * Math.PI * 2 + 0.1;
-    const r0 = R * 0.55, r1 = R * (1.15 + 0.25 * Math.sin(i * 3));
+    const r0 = R * (0.42 + 0.12 * Math.sin(i * 5));
+    const r1 = R * (1.05 + 0.35 * Math.sin(i * 3));
+    const gx0 = cx + Math.cos(ang) * r0, gy0 = cy + Math.sin(ang) * r0;
+    const gx1 = cx + Math.cos(ang) * r1, gy1 = cy + Math.sin(ang) * r1;
+    const lg = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    const al = clamp(0.85 * amt, 0, 1);
+    lg.addColorStop(0, "rgba(255,255,235," + (al * 0.5) + ")");
+    lg.addColorStop(0.5, "rgba(255,226,120," + (al * 0.75) + ")");
+    lg.addColorStop(1, "rgba(255,150,0,0)");
+    ctx.fillStyle = lg;
+    const sp = 0.012 + 0.006 * Math.sin(i * 7);
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(ang - 0.012) * r0, cy + Math.sin(ang - 0.012) * r0);
-    ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-    ctx.lineTo(cx + Math.cos(ang + 0.012) * r0, cy + Math.sin(ang + 0.012) * r0);
-    ctx.fillStyle = "rgba(255,224,60," + (0.85 * amt) + ")";
-    ctx.fill();
+    ctx.moveTo(gx0, gy0);
+    ctx.lineTo(cx + Math.cos(ang - sp) * r1, cy + Math.sin(ang - sp) * r1);
+    ctx.lineTo(cx + Math.cos(ang + sp) * r1, cy + Math.sin(ang + sp) * r1);
+    ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
@@ -1292,11 +1693,13 @@ function fxImpact(ctx, W, H, amt, pal) {
 function drawFlash(ctx, W, H, amt, pal) {
   const cx = W / 2, cy = H / 2;
   ctx.save();
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.62);
-  g.addColorStop(0, "rgba(255,255,255," + (0.96 * amt) + ")");
-  g.addColorStop(0.32, "rgba(255,250,190," + (0.82 * amt) + ")");
-  g.addColorStop(0.62, "rgba(255,196,0," + (0.42 * amt) + ")");
-  g.addColorStop(1, "rgba(255,140,0,0)");
+  ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.72);
+  g.addColorStop(0.00, "rgba(255,255,255," + (0.96 * amt) + ")");
+  g.addColorStop(0.22, "rgba(255,253,232," + (0.86 * amt) + ")");
+  g.addColorStop(0.48, "rgba(255,226,150," + (0.52 * amt) + ")");
+  g.addColorStop(0.74, "rgba(255,180,40," + (0.26 * amt) + ")");
+  g.addColorStop(1.00, "rgba(255,140,0,0)");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.restore();
 }
@@ -1343,6 +1746,40 @@ const MOTIONS = {
         threeD: false,
         alpha, dim, rainbowAmt,
         boost: { halo: 1.25, focus: 1 + 0.6 * Math.max(0, 1 - Math.abs(t - 0.20) * 6), sparkle: 1.25, coins: 1.35 }
+      };
+    }
+  },
+  /* 一文字ずつ飛び出し：手前から 1.75x で現れ、バウンスして 1.0x に着地 */
+  pop: {
+    pose: (t, o, S) => {
+      const list = (S && S.popGlyphs) || [];
+      const n = Math.max(1, list.length);
+      const win = 0.30;
+      const span = Math.min(0.72, win + (n - 1) * 0.135);
+      const stag = n > 1 ? (span - win) / (n - 1) : 0;
+      const st = [];
+      let sh = 0;
+      for (let i = 0; i < n; i++) {
+        const t0 = i * stag;
+        const k = clamp((t - t0) / win, 0, 1);
+        const land = t0 + win;
+        const p = k <= 0 ? 0 : (k >= 1 ? 1 : eoBack(k, 2.6));
+        const s = k <= 0 ? 1.75 : 1.75 - 0.75 * p;
+        const after = k >= 1 ? 1 : 0;
+        st.push({
+          s: s + after * 0.012 * Math.sin((t - land) * 22),
+          a: clamp(k * 4.5, 0, 1),
+          glow: k <= 0 ? 0 : Math.max(0, 1 - k * 1.5),
+          rot: (i % 2 ? 1 : -1) * 0.055 * (1 - clamp(p, 0, 1))
+        });
+        if (t >= land) { const q = Math.max(0, 1 - (t - land) * 12); if (q > sh) sh = q; }
+      }
+      return {
+        scale: 1, rotY: 0, rotX: 0, rotZ: 0, tx: 0, ty: 0,
+        flash: sh * 0.55, impact: sh * 0.5, gloss: -1, hue: 0,
+        shakeX: Math.sin(t * 260) * 5 * sh, shakeY: Math.cos(t * 230) * 4 * sh,
+        threeD: false, alpha: 1, glyphs: st,
+        boost: { focus: 1 + 0.4 * sh, sparkle: 1.05 }
       };
     }
   },
@@ -1473,10 +1910,11 @@ function getScene(phrase, o) {
 }
 
 function effectiveFx(o, pose) {
+  const hy = clamp(o.hype || 1, 1, 3);
   const e = {};
   FX_DEF.forEach(f => {
     const src = (o.effects && o.effects[f.key]) || { on: false, s: 0 };
-    e[f.key] = { on: !!src.on, s: src.s || 0 };
+    e[f.key] = { on: !!src.on, s: Math.min(100, (src.s || 0) * hy) };
   });
   const b = pose.boost || {};
   for (const k in b) {
@@ -1664,25 +2102,31 @@ function renderFrame(phrase, o, t, fr, target, ss) {
 
   const S = getScene(phrase, o);
   if (!S) return cv;
+  if (o.motion === "pop" && !S.popGlyphs) S.popGlyphs = buildPopCrops(S);
 
   const m = MOTIONS[o.motion] || MOTIONS.static;
-  const pose = m.pose(t, o);
+  const pose = m.pose(t, o, S);
   const fx = effectiveFx(o, pose);
   const T = t * durOf(o);
-  const rk = (k) => mulberry32(((o.seed * 2654435761) ^ (fr * 7919) ^ (k * 40503)) >>> 0);
+  const hy = clamp(o.hype || 1, 1, 3);
+  const adj = o.fxAdj || DEFAULT_FXADJ;
+  const fs = (adj.seed || 0) >>> 0;
+  const rk = (k) => mulberry32(((o.seed * 2654435761) ^ (fs * 2246822519) ^ (fr * 7919) ^ (k * 40503)) >>> 0);
 
+  /* 盛り度：画面の微振動 */
+  const hsh = (hy - 1) * 7;
   ctx.save();
-  ctx.translate(pose.shakeX || 0, pose.shakeY || 0);
+  ctx.translate((pose.shakeX || 0) + Math.sin(T * 63) * hsh, (pose.shakeY || 0) + Math.cos(T * 57) * hsh);
 
   if (fx.halo.on || fx.focus.on || fx.flame.on || fx.shock.on) {
     withRadialMask(ctx, W, H, (cx2) => {
-      if (fx.halo.on) fxHalo(cx2, W, H, rk(1), fx.halo.s / 100, T);
-      if (fx.focus.on) fxFocus(cx2, W, H, rk(2), fx.focus.s / 100, T, pose);
-      if (fx.flame.on) fxFlame(cx2, W, H, rk(3), fx.flame.s / 100, T, pose);
-      if (fx.shock.on) fxShock(cx2, W, H, rk(4), fx.shock.s / 100, T, pose);
+      if (fx.halo.on) fxHalo(cx2, W, H, rk(1), fx.halo.s / 100, T, hy);
+      if (fx.focus.on) fxFocus(cx2, W, H, rk(2), fx.focus.s / 100, T, pose, hy);
+      if (fx.flame.on) fxFlame(cx2, W, H, rk(3), fx.flame.s / 100, T, pose, hy, adj);
+      if (fx.shock.on) fxShock(cx2, W, H, rk(4), fx.shock.s / 100, T, pose, hy);
     }, 0.80);
   }
-  if (fx.thunder.on) fxThunder(ctx, W, H, rk(5), fx.thunder.s / 100, T, "back", pose);
+  if (fx.thunder.on) fxThunder(ctx, W, H, rk(5), fx.thunder.s / 100, T, "back", pose, hy, adj);
 
   if (pose.flash > 0) drawFlash(ctx, W, H, clamp(pose.flash * 0.92, 0, 1), S.pal);
   if (pose.impact > 0) fxImpact(ctx, W, H, pose.impact, S.pal);
@@ -1690,7 +2134,8 @@ function renderFrame(phrase, o, t, fr, target, ss) {
   // text
   const al = pose.alpha === undefined ? 1 : pose.alpha;
   if (al > 0.002) {
-    if (pose.gloss >= 0 && al >= 0.999) drawWithGloss(ctx, S, W, H, pose);
+    if (pose.glyphs && S.popGlyphs && S.popGlyphs.length) drawPopGlyphs(ctx, S, W, H, pose, al);
+    else if (pose.gloss >= 0 && al >= 0.999) drawWithGloss(ctx, S, W, H, pose);
     else drawSpritePosed(ctx, S, W, H, pose, al);
   }
 
@@ -1700,17 +2145,35 @@ function renderFrame(phrase, o, t, fr, target, ss) {
     rainbowOverlay(ctx, S, W, H, pose, T);
   }
 
-  if (fx.coins.on) fxCoins(ctx, W, H, mulberry32(((o.seed * 2654435761) ^ 0x8f31a5) >>> 0), (fx.coins.s / 100) * (pose.boost && pose.boost.coins ? 1 : 1), T);
-  if (fx.ice.on) fxIce(ctx, W, H, mulberry32(((o.seed * 2654435761) ^ 0x1ce77) >>> 0), fx.ice.s / 100, T);
+  /* 盛り度が高いときは「数は増えるが1個は暗い」ようにして白飛びを防ぐ */
+  const damp = 1 / (1 + (hy - 1) * 0.34);
+  if (fx.coins.on) fxCoins(ctx, W, H, mulberry32(((o.seed * 2654435761) ^ (0x8f31a5 + fs * 7777)) >>> 0), (fx.coins.s / 100) * damp, T, hy);
+  if (fx.ice.on) fxIce(ctx, W, H, mulberry32(((o.seed * 2654435761) ^ (0x1ce77 + fs * 3331)) >>> 0), (fx.ice.s / 100) * damp, T, hy);
 
-  if (fx.sparkle.on) fxSparkle(ctx, W, H, rk(6), fx.sparkle.s / 100, T);
-  if (fx.thunder.on) fxThunder(ctx, W, H, rk(7), (fx.thunder.s / 100) * 0.32, T, "front", pose);
+  if (fx.sparkle.on) fxSparkle(ctx, W, H, rk(6), (fx.sparkle.s / 100) * damp, T, hy);
+  if (fx.thunder.on) fxThunder(ctx, W, H, rk(7), (fx.thunder.s / 100) * 0.18, T, "front", pose, hy, adj);
 
   if (pose.flash > 0) {
     ctx.save();
     ctx.globalAlpha = 0.28;
     drawFlash(ctx, W, H, clamp(pose.flash, 0, 1), S.pal);
     ctx.restore();
+  }
+
+  /* 盛り度が高い時：白飛びしても文字が沈まないよう、文字を最後に一度だけ重ねる */
+  if (hy > 1.5 && al > 0.002) {
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    if (pose.glyphs && S.popGlyphs && S.popGlyphs.length) drawPopGlyphs(ctx, S, W, H, pose, (hy - 1) * 0.30);
+    else drawSpritePosed(ctx, S, W, H, pose, Math.min(0.8, (hy - 1) * 0.30));
+    ctx.restore();
+  }
+
+  /* 盛り度が高い時：画面全体がバキバキ瞬く */
+  if (hy > 1.15) {
+    const pk = 0.5 + 0.5 * Math.sin(T * 9.3);
+    const fa = (hy - 1) * 0.035 * pk;
+    if (fa > 0.004) { ctx.save(); drawFlash(ctx, W, H, clamp(fa, 0, 1), S.pal); ctx.restore(); }
   }
 
   if (pose.dim > 0.002) {
@@ -1899,6 +2362,7 @@ const COLOR_ALIAS = {
   hyouka: "hyouka", "絶望アイス": "hyouka", "絶望": "hyouka", "アイス": "hyouka", "ぜつぼう": "hyouka"
 };
 const MOTION_ALIAS = {
+  pop: "pop", "一文字ずつ": "pop", "一文字": "pop", "一文字ずつ飛び出し": "pop", "飛び出し": "pop", popin: "pop", "ポップイン": "pop", "順番": "pop",
   static: "static", "静止": "static", "なし": "static", "そのまま": "static", "停止": "static",
   cutin: "cutin", "カットイン": "cutin", "衝撃": "cutin", "ズドン": "cutin",
   spin3d: "spin3d", "spin": "spin3d", "3d": "spin3d", "3d回転": "spin3d", "回転": "spin3d", "スピン": "spin3d",
@@ -1943,6 +2407,9 @@ const FONT_ALIAS = {
   mochi: "mochi", "極太ポップ": "mochi", "ポップ": "mochi", "丸ゴシック": "mochi",
   rock: "rock", "ラウンド筆": "rock", "ラウンド": "rock", "手書き": "rock",
   kaisei: "kaisei", "筆文字": "kaisei", "筆": "kaisei", "明朝": "kaisei", "極太明朝": "kaisei",
+  yuji: "yuji", "激アツ極太筆": "yuji", "極太筆": "yuji", "yujiboku": "yuji", "yuji boku": "yuji", "筆極太": "yuji",
+  maru: "maru", "超極太丸ゴシック": "maru", "丸ゴシック": "maru", "丸ゴ": "maru", "zenmaru": "maru", "zenmarugothic": "maru",
+  antique: "antique", "重厚明朝": "antique", "zenantique": "antique", "zen antique": "antique", "アンティーク": "antique",
   noto: "noto", "ゴシック900": "noto", "端末": "noto", "システム": "noto"
 };
 function parseFontCell(v) {
@@ -2418,6 +2885,72 @@ $$("#fxsets button").forEach(b => {
     syncFx(); update();
   };
 });
+
+/* 盛り度（画面のうるささ） */
+function syncHype() {
+  $$("#hypeseg button").forEach(b => b.classList.toggle("on", Math.abs((+b.dataset.hype) - state.hype) < 0.02));
+  const bang = $("#allUp");
+  if (bang) bang.classList.toggle("on", state.hype >= 2.6);
+}
+$$("#hypeseg button").forEach(b => {
+  b.onclick = () => {
+    state.hype = +b.dataset.hype;
+    syncHype(); update(true);
+  };
+});
+$("#allUp").onclick = () => {
+  state.hype = 2.9;
+  FX_DEF.forEach(f => { state.effects[f.key].on = true; state.effects[f.key].s = 95; });
+  $$("#fxsets button").forEach(x => x.classList.remove("on"));
+  syncFx(); syncHype(); update(true);
+  toast("全盛り！エフェクト全部ON・盛り度MAX");
+};
+
+/* 燔妻・炎の調整 */
+function bindAdjRange(id, key, fmt) {
+  const el = $("#" + id), out = $("#" + id + "V");
+  if (!el) return;
+  el.value = state.fxAdj[key];
+  if (out) out.textContent = fmt ? fmt(state.fxAdj[key]) : String(state.fxAdj[key]);
+  el.oninput = () => {
+    state.fxAdj[key] = +el.value;
+    if (out) out.textContent = fmt ? fmt(state.fxAdj[key]) : String(state.fxAdj[key]);
+    update(true);
+  };
+}
+function bindAdjSelect(id, key) {
+  const el = $("#" + id);
+  if (!el) return;
+  el.value = state.fxAdj[key];
+  el.onchange = () => { state.fxAdj[key] = el.value; update(true); };
+}
+function syncAdj() {
+  const A = state.fxAdj;
+  const setR = (id, v, fmt) => {
+    const el = $("#" + id), out = $("#" + id + "V");
+    if (el) el.value = v;
+    if (out) out.textContent = fmt ? fmt(v) : String(v);
+  };
+  setR("thX", A.thX); setR("thAng", A.thAng);
+  setR("thN", A.thN, v => (v > 0 ? "+" + v : (v < 0 ? String(v) : "±0")));
+  setR("thW", A.thW); setR("flH", A.flH); setR("flW", A.flW);
+  const sv = (id, v) => { const el = $("#" + id); if (el) el.value = v; };
+  sv("thColor", A.thColor); sv("flPos", A.flPos); sv("flColor", A.flColor);
+}
+bindAdjRange("thX", "thX");
+bindAdjRange("thAng", "thAng");
+bindAdjRange("thN", "thN", v => (v > 0 ? "+" + v : (v < 0 ? String(v) : "±0")));
+bindAdjRange("thW", "thW");
+bindAdjRange("flH", "flH");
+bindAdjRange("flW", "flW");
+bindAdjSelect("thColor", "thColor");
+bindAdjSelect("flPos", "flPos");
+bindAdjSelect("flColor", "flColor");
+$("#fxShuffle").onclick = () => {
+  state.fxAdj.seed = (state.fxAdj.seed + 1 + Math.floor(Math.random() * 9999)) >>> 0;
+  update(true);
+  toast("エフェクトの配置をシャッフルしました");
+};
 
 /* sliders */
 function bindRange(id, key, fmt, scale) {
@@ -3002,6 +3535,8 @@ const SAMPLE_TSV = "文字\t色\t動き\tエフェクト\tファイル名\tフ�
 async function boot() {
   buildSwatches();
   buildFx();
+  syncHype();
+  syncAdj();
   syncColorInputs();
   syncFx();
   $("#frame").className = "frame " + state.bg;
@@ -3041,6 +3576,16 @@ window.PT = {
   loaded: () => Object.assign({}, FONT_LOADED),
   clearCache: () => sceneCache.clear(),
   SIZES,
+  popDebug: (text, over) => {
+    const o = Object.assign({}, state, { motion: "pop" }, over || {}, { size: (over && over.size) || "stamp" });
+    const S = getScene(text, o);
+    if (!S) return null;
+    const crops = buildPopCrops(S);
+    return { w: S.w, h: S.h, PIX: S.PIX, k: S.L && S.L.k, rot: S.L && S.L.rot, skew: S.L && S.L.skew,
+             size: S.L && S.L.size, n: crops.length,
+             sizes: crops.map(c => [c.cv.width, c.cv.height, c.w, c.h, c.gx, c.gy]),
+             glyphs: (S.L.lines[0].glyphs || []).map(g => [g.ch, g.cx, g.adv, g.size, g.asc, g.dsc]) };
+  },
   parseTSV,
   resolveRow,
   debugLayout: (text, over) => {

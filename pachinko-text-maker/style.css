@@ -4,6 +4,10 @@
 @font-face{font-family:"PKMochi";src:url("fonts/MochiyPopOne-Regular.woff2") format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"PKRock";src:url("fonts/RocknRollOne-Regular.woff2") format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"PKaisei";src:url("fonts/KaiseiTokumin-ExtraBold.woff2") format("woff2");font-weight:800;font-display:block}
+/* 実機パチンコ風の追加書体（すべて SIL OFL・常用漢字＋かな＋英数字をカバー） */
+@font-face{font-family:"PKYuji";src:url("fonts/YujiBoku-Regular.woff2") format("woff2");font-weight:400;font-display:block}
+@font-face{font-family:"PKMaru";src:url("fonts/ZenMaruGothic-Black.woff2") format("woff2");font-weight:900;font-display:block}
+@font-face{font-family:"PKAntique";src:url("fonts/ZenAntique-Regular.woff2") format("woff2");font-weight:400;font-display:block}
 /* 多言語用の極太書体（同じく SIL OFL・サブセット同梱）
    PKCairo=アラビア語 / PKHan=韓国語 / PKSC=中国語（簡体・繁体の常用字）
    日本語の書体チェーンの後ろにぶら下げるので、和文の見た目は変わらない */
@@ -170,6 +174,25 @@ select:focus{outline:none;border-color:rgba(255,210,63,.6)}
 .motion.on{border-color:rgba(255,210,63,.8);background:#241f18;color:#ffe08a;box-shadow:0 0 14px rgba(255,160,0,.25)}
 
 /* effects */
+.hyperow{display:flex;align-items:center;gap:7px;margin-bottom:10px}
+.hyperow .hlabel{font-size:11px;font-weight:800;color:#cfc8dd;flex:none;letter-spacing:.04em}
+.seg.hype{flex:1;display:flex;min-width:0}
+.seg.hype button{flex:1;padding:6px 2px;font-size:11px;white-space:nowrap}
+.chip.bang{background:linear-gradient(180deg,#5d1220,#360810);border-color:rgba(255,90,100,.55);color:#ffc9d2;font-weight:900;flex:none}
+.chip.bang.on{background:linear-gradient(180deg,#ff4545,#9c0707);border-color:#ffb0b0;color:#fff;box-shadow:0 0 16px rgba(255,60,60,.7)}
+.fxquick{display:flex;align-items:center;gap:8px;margin:-2px 0 9px}
+.fxquick .qnote{font-size:10px;color:#8b849e;line-height:1.3}
+details.fxadj{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+details.fxadj summary{font-size:11px;font-weight:800;color:#ffd76a;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;user-select:none}
+details.fxadj summary::-webkit-details-marker{display:none}
+details.fxadj summary span{font-size:9px;color:#8b849e;font-weight:600;margin-left:auto}
+details.fxadj summary::before{content:"▸";font-size:10px;transition:.15s;display:inline-block}
+details.fxadj[open] summary::before{transform:rotate(90deg)}
+details.fxadj[open] summary span{display:none}
+.adjrows{margin-top:6px}
+.adjrows .row{margin:6px 0}
+.adjrows .row .name{width:64px;font-size:11.5px}
+#fxShuffle{margin:8px 0 2px}
 .fxsets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:9px}
 .fxsets button{background:#201c2e;border:1px solid var(--line);border-radius:10px;color:#cfc8dd;font-size:10px;font-weight:800;
   padding:7px 3px;cursor:pointer;line-height:1.2}

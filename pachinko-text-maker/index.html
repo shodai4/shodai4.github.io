@@ -132,6 +132,9 @@
             <option value="mochi">極太ポップ</option>
             <option value="rock">ラウンド筆</option>
             <option value="kaisei">筆文字</option>
+            <option value="yuji">激アツ極太筆（Yuji Boku）</option>
+            <option value="maru">超極太丸ゴシック（Zen Maru Black）</option>
+            <option value="antique">重厚明朝（Zen Antique）</option>
             <option value="noto">極太ゴシック（端末）</option>
           </select>
           <span class="fstate" id="fontState"></span>
@@ -156,6 +159,19 @@
           <b id="seedLabel" style="margin-left:auto;color:#8b849e;letter-spacing:.06em">SEED 4821</b>
           <button class="chip small" id="reseed">🎲 再抽選</button>
         </div>
+        <div class="hyperow">
+          <span class="hlabel">盛り度</span>
+          <div class="seg hype" id="hypeseg">
+            <button data-hype="1" class="on">標準</button>
+            <button data-hype="1.45">派手</button>
+            <button data-hype="2.1">爆裂</button>
+          </div>
+          <button class="chip small bang" id="allUp">💥 全盛り</button>
+        </div>
+        <div class="fxquick">
+          <button class="chip small" id="fxShuffle">🎲 配置シャッフル</button>
+          <span class="qnote">稲妻・炎・閃光の出る位置をすぐ変える</span>
+        </div>
         <div class="fxsets" id="fxsets">
           <button data-set="ougon" class="on">王道激アツ</button>
           <button data-set="rainbow">大当りレインボー</button>
@@ -166,6 +182,20 @@
         </div>
         <div class="fxtiles" id="fxtiles"></div>
         <div class="fxsliders" id="fxsliders"></div>
+        <details class="fxadj" id="fxadj">
+          <summary>⚡🔥 稲妻・炎の調整 <span>タップで開く</span></summary>
+          <div class="adjrows">
+            <div class="row"><span class="name">稲妻 位置</span><input type="range" id="thX" min="-100" max="100" value="0"><span class="val" id="thXV">0</span></div>
+            <div class="row"><span class="name">稲妻 角度</span><input type="range" id="thAng" min="-90" max="90" value="0"><span class="val" id="thAngV">0</span></div>
+            <div class="row"><span class="name">稲妻 本数</span><input type="range" id="thN" min="-2" max="4" value="0"><span class="val" id="thNV">±0</span></div>
+            <div class="row"><span class="name">稲妻 太さ</span><input type="range" id="thW" min="40" max="220" value="100"><span class="val" id="thWV">100</span></div>
+            <div class="row"><span class="name">稲妻 色</span><select id="thColor"><option value="auto">おまかせ（紫＋青）</option><option value="purple">紫</option><option value="blue">青</option><option value="yellow">黄</option></select></div>
+            <div class="row"><span class="name">炎 高さ</span><input type="range" id="flH" min="40" max="200" value="100"><span class="val" id="flHV">100</span></div>
+            <div class="row"><span class="name">炎 広がり</span><input type="range" id="flW" min="40" max="200" value="100"><span class="val" id="flWV">100</span></div>
+            <div class="row"><span class="name">炎 位置</span><select id="flPos"><option value="bottom">下から</option><option value="full">全体</option></select></div>
+            <div class="row"><span class="name">炎 色</span><select id="flColor"><option value="fire">赤蓮</option><option value="blue">青炎</option><option value="gold">金炎</option></select></div>
+          </div>
+        </details>
       </div>
 
       <div class="card">
@@ -199,7 +229,7 @@
           <button class="chip small" id="clearTsv">クリア</button>
         </div>
         <input type="file" id="tsvFile" accept=".tsv,.txt,text/plain" hidden>
-        <div class="hint">1列目=文字（<b>\n</b> か <b>/</b> で改行）／2列目=色（<b>gold</b>, <b>金</b>, <b>#FFCC00</b>, <b>#FFEE00-#FF5500</b> など）／3列目=動き／4列目=エフェクト（<b>稲妻+集中線</b> や <b>thunder,sparkle</b>、<b>全部</b>/<b>なし</b>）／5列目=ファイル名／6列目=フォント（<b>reggae</b>, <b>dela</b>, <b>mochi</b>, <b>rock</b>, <b>kaisei</b>, <b>パチンコ勢い</b> など）。空欄は下の設定を使用。</div>
+        <div class="hint">1列目=文字（<b>\n</b> か <b>/</b> で改行）／2列目=色（<b>gold</b>, <b>金</b>, <b>#FFCC00</b>, <b>#FFEE00-#FF5500</b> など）／3列目=動き／4列目=エフェクト（<b>稲妻+集中線</b> や <b>thunder,sparkle</b>、<b>全部</b>/<b>なし</b>）／5列目=ファイル名／6列目=フォント（<b>reggae</b>, <b>dela</b>, <b>mochi</b>, <b>rock</b>, <b>kaisei</b>, <b>yuji</b>, <b>maru</b>, <b>antique</b>, <b>パチンコ勢い</b>, <b>極太筆</b> など）。空欄は下の設定を使用。</div>
       </div>
 
       <div class="card">
@@ -237,18 +267,17 @@
       </div>
     </div>
 
-    <div class="footer">完全ブラウザ完結 ／ 外部APIなし ／ フォントはSIL OFLで同梱 ／ 生成物は自由に使えます</div>
+    <div class="footer">完全ブラウザ完結 ／ 外部APIなし ／ フォントはSIL OFLで同梱（9書体） ／ 生成物は自由に使えます</div>
     <div class="footer">アラビア語（右から左）・韓国語・中国語も、文字連結を保ったまま極太で描けます</div>
   </section>
 </div>
 
 <div class="toast" id="toast"></div>
+<script src="app.js"></script>
 
 <footer class="site-foot">
   <p><a href="/">shodai4.com</a><span aria-hidden="true">・</span><a href="/privacy.html">プライバシーポリシー</a><span aria-hidden="true">・</span><a href="/contact.html">お問い合わせ</a></p>
   <p class="site-foot-credit">お絵描き楽しも委員会（しょうだい）</p>
 </footer>
-
-<script src="app.js"></script>
 </body>
 </html>
