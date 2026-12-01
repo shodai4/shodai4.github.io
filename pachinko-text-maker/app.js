@@ -1543,20 +1543,21 @@ function fxShock(ctx, W, H, r, a, T, pose, hy) {
   ctx.restore();
 }
 
-/* 金貨・紙吹雪 */
+/* 金貨・紙吹雪（立体厚み・金属鏡面・刻印入りリアルコイン） */
 function fxCoins(ctx, W, H, r, a, T, hy) {
   if (a <= 0.01) return;
-  const n = Math.round((14 + 40 * a) * (0.6 + 0.45 * (hy || 1)));
+  const n = Math.round((14 + 38 * a) * (0.6 + 0.45 * (hy || 1)));
   const unit = Math.min(W, H);
   const cols = ["#ffd000", "#ff1a1a", "#ffffff", "#ff7a00", "#ffe680", "#ff2fb0"];
   ctx.save();
   for (let i = 0; i < n; i++) {
-    const coin = r() < 0.58;
+    const coin = r() < 0.62;
     const ph = r();
     const speed = 0.34 + r() * 0.8;
     const x0 = W * (0.03 + 0.94 * r());
     const sway = (r() - 0.5) * W * 0.2;
-    const sz = unit * (0.026 + r() * 0.03) * (coin ? 1 : 1.1);
+    const depthScale = 0.72 + r() * 0.65;
+    const sz = unit * (0.030 + r() * 0.036) * depthScale * (coin ? 1 : 0.95);
     const p = (ph + T * speed * 0.42) % 1;
     const y = -H * 0.2 + p * H * 1.4;
     const x = x0 + Math.sin(p * Math.PI * 2.2 + ph * 9) * sway;
@@ -1565,22 +1566,93 @@ function fxCoins(ctx, W, H, r, a, T, hy) {
     const al = clamp(a * 1.2, 0, 1) * fade;
     ctx.globalAlpha = al;
     if (coin) {
-      const spin = Math.abs(Math.cos(rot * 1.7));
-      const cw = sz * (0.22 + 0.78 * spin);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(rot) * 0.4);
-      /* 後光 */
+      const cosA = Math.cos(rot * 1.7);
+      const spin = Math.abs(cosA);
+      const cw = Math.max(sz * 0.14, sz * spin);
+      const thick = sz * 0.26 * (1 - spin * 0.75);
+      const sideSign = cosA >= 0 ? 1 : -1;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(rot) * 0.45);
+      /* 柔らかい金色後光 */
       ctx.globalCompositeOperation = "lighter";
-      glowBlob(ctx, 0, 0, sz * 3.0, "255,235,150", "255,170,0", al * 0.16);
+      glowBlob(ctx, 0, 0, sz * 2.8, "255,230,130", "255,155,0", al * 0.14);
       ctx.globalCompositeOperation = "source-over";
-      const g = ctx.createLinearGradient(-cw, -sz, cw, sz);
-      g.addColorStop(0, "#ffffff"); g.addColorStop(0.26, "#fff6b0"); g.addColorStop(0.52, "#ffd000");
-      g.addColorStop(0.76, "#c87500"); g.addColorStop(1, "#ffe97a");
-      ctx.fillStyle = g;
+      /* 1. コイン側面（立体厚み＋ギザギザ反射） */
+      if (thick > 0.6) {
+        const edgeG = ctx.createLinearGradient(0, -sz, 0, sz);
+        edgeG.addColorStop(0, "#fff2a6");
+        edgeG.addColorStop(0.25, "#c97a00");
+        edgeG.addColorStop(0.55, "#6b3800");
+        edgeG.addColorStop(0.8, "#d48800");
+        edgeG.addColorStop(1, "#4a2300");
+        ctx.fillStyle = edgeG;
+        ctx.beginPath();
+        ctx.ellipse(sideSign * thick, 0, cw, sz, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(Math.min(0, sideSign * thick), -sz, thick, sz * 2);
+        /* 側面のギザギザ縦スジ */
+        ctx.strokeStyle = "rgba(255,245,190,0.45)";
+        ctx.lineWidth = Math.max(0.5, sz * 0.045);
+        for (let k = -0.7; k <= 0.72; k += 0.28) {
+          const gy = sz * k;
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(sideSign * thick, gy);
+          ctx.stroke();
+        }
+      }
+      /* 2. コイン表面の外周リム */
+      const rimG = ctx.createLinearGradient(-cw, -sz, cw, sz);
+      rimG.addColorStop(0, "#ffffff");
+      rimG.addColorStop(0.2, "#ffe978");
+      rimG.addColorStop(0.5, "#f5a600");
+      rimG.addColorStop(0.78, "#944d00");
+      rimG.addColorStop(1, "#ffdf60");
+      ctx.fillStyle = rimG;
       ctx.beginPath(); ctx.ellipse(0, 0, cw, sz, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(110,55,0,.85)"; ctx.lineWidth = Math.max(0.7, sz * 0.10); ctx.stroke();
-      if (cw > sz * 0.42) {
-        ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = Math.max(0.5, sz * 0.07);
-        ctx.beginPath(); ctx.ellipse(0, 0, cw * 0.6, sz * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(85,38,0,0.9)"; ctx.lineWidth = Math.max(0.7, sz * 0.075); ctx.stroke();
+      /* 3. 内側の凹んだ盤面（逆グラデ＋鏡面反射帯） */
+      if (cw > sz * 0.24) {
+        const iw = cw * 0.76, ih = sz * 0.76;
+        const innerG = ctx.createLinearGradient(iw, ih, -iw, -ih);
+        innerG.addColorStop(0, "#ffe46b");
+        innerG.addColorStop(0.35, "#d88400");
+        innerG.addColorStop(0.55, "#fff8c9");
+        innerG.addColorStop(0.75, "#b36200");
+        innerG.addColorStop(1, "#ffcf33");
+        ctx.fillStyle = innerG;
+        ctx.beginPath(); ctx.ellipse(0, 0, iw, ih, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(110,55,0,0.65)"; ctx.lineWidth = Math.max(0.5, sz * 0.05); ctx.stroke();
+        /* 4. 中央エンボス刻印（★または7） */
+        if (cw > sz * 0.42) {
+          ctx.save();
+          ctx.scale(cw / sz, 1);
+          const er = sz * 0.42;
+          const drawStar = (ox, oy, fill) => {
+            ctx.fillStyle = fill;
+            ctx.beginPath();
+            for (let s = 0; s < 10; s++) {
+              const ang = -Math.PI / 2 + s * Math.PI / 5;
+              const rr = s % 2 === 0 ? er : er * 0.44;
+              const px = ox + Math.cos(ang) * rr, py = oy + Math.sin(ang) * rr;
+              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath(); ctx.fill();
+          };
+          drawStar(sz * 0.03, sz * 0.04, "rgba(105,48,0,0.55)");
+          drawStar(-sz * 0.015, -sz * 0.015, "rgba(255,250,210,0.85)");
+          ctx.restore();
+        }
+        /* 5. 回転に合わせた斜めキラッ反射 */
+        const glint = Math.max(0, 1 - Math.abs(spin - 0.85) * 4.5);
+        if (glint > 0.05) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = "rgba(255,255,255," + (glint * 0.85) + ")";
+          ctx.lineWidth = Math.max(1, sz * 0.14);
+          ctx.beginPath();
+          ctx.moveTo(-cw * 0.55, -sz * 0.45);
+          ctx.lineTo(cw * 0.55, sz * 0.45);
+          ctx.stroke();
+        }
       }
       ctx.restore();
       ctx.globalAlpha = al;
