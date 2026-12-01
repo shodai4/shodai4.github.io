@@ -1968,7 +1968,7 @@ function draw3D(ctx, S, W, H, pose) {
   };
   const dep = S.depth;
   if (dep > 2) {
-    const layers = clamp(Math.round(dep / 3), 2, 9);
+    const layers = clamp(Math.round(dep / 1.8), 3, 14);
     for (let i = layers; i >= 1; i--) {
       const z = -dep * i / layers;
       warp(ctx, S.side, S.w, S.h, S.PIX, (x, y) => proj(x, y, z), 4, 3, W, H);
@@ -1979,25 +1979,32 @@ function draw3D(ctx, S, W, H, pose) {
 
 function warp(ctx, tex, tw, th, pix, proj, cols, rows, W, H) {
   const cw = tw / cols, ch = th / rows;
+  const padU = cw * 0.035, padV = ch * 0.035;
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const x0 = -tw / 2 + i * cw, y0 = -th / 2 + j * ch;
-      const p00 = proj(x0, y0), p10 = proj(x0 + cw, y0), p11 = proj(x0 + cw, y0 + ch), p01 = proj(x0, y0 + ch);
+      const xL = x0 - (i > 0 ? padU : 0);
+      const xR = x0 + cw + (i < cols - 1 ? padU : 0);
+      const yT = y0 - (j > 0 ? padV : 0);
+      const yB = y0 + ch + (j < rows - 1 ? padV : 0);
+      const p00 = proj(xL, yT), p10 = proj(xR, yT), p11 = proj(xR, yB), p01 = proj(xL, yB);
       const minX = Math.min(p00[0], p10[0], p11[0], p01[0]);
       const maxX = Math.max(p00[0], p10[0], p11[0], p01[0]);
       const minY = Math.min(p00[1], p10[1], p11[1], p01[1]);
       const maxY = Math.max(p00[1], p10[1], p11[1], p01[1]);
       if (maxX < -W * 0.1 || minX > W * 1.1 || maxY < -H * 0.1 || minY > H * 1.1) continue;
       if ((maxX - minX) < 0.4 || (maxY - minY) < 0.4) continue;
+      const uW = xR - xL, uH = yB - yT;
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(p00[0], p00[1]); ctx.lineTo(p10[0], p10[1]); ctx.lineTo(p11[0], p11[1]); ctx.lineTo(p01[0], p01[1]);
       ctx.closePath();
       ctx.clip();
-      const a = (p10[0] - p00[0]) / cw, b = (p10[1] - p00[1]) / cw;
-      const c = (p01[0] - p00[0]) / ch, d = (p01[1] - p00[1]) / ch;
+      const a = (p10[0] - p00[0]) / uW, b = (p10[1] - p00[1]) / uW;
+      const c = (p01[0] - p00[0]) / uH, d = (p01[1] - p00[1]) / uH;
       ctx.transform(a, b, c, d, p00[0], p00[1]);
-      ctx.drawImage(tex, i * cw * pix, j * ch * pix, cw * pix + 1, ch * pix + 1, 0, 0, cw + 0.6, ch + 0.6);
+      const sx = (xL + tw / 2) * pix, sy = (yT + th / 2) * pix;
+      ctx.drawImage(tex, sx, sy, uW * pix, uH * pix, 0, 0, uW, uH);
       ctx.restore();
     }
   }
