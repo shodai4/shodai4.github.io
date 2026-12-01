@@ -1754,8 +1754,8 @@ const MOTIONS = {
     pose: (t, o, S) => {
       const list = (S && S.popGlyphs) || [];
       const n = Math.max(1, list.length);
-      const win = 0.11;
-      const span = Math.min(0.36, win + (n - 1) * 0.055);
+      const win = 0.055;
+      const span = Math.min(0.18, win + (n - 1) * 0.025);
       const stag = n > 1 ? (span - win) / (n - 1) : 0;
       const st = [];
       let sh = 0;
@@ -1763,16 +1763,16 @@ const MOTIONS = {
         const t0 = i * stag;
         const k = clamp((t - t0) / win, 0, 1);
         const land = t0 + win;
-        const p = k <= 0 ? 0 : (k >= 1 ? 1 : eoBack(k, 2.2));
+        const p = k <= 0 ? 0 : (k >= 1 ? 1 : eoBack(k, 1.8));
         const s = k <= 0 ? 1.75 : 1.75 - 0.75 * p;
         const after = k >= 1 ? 1 : 0;
         st.push({
           s: s + after * 0.012 * Math.sin((t - land) * 22),
-          a: clamp(k * 6.5, 0, 1),
-          glow: k <= 0 ? 0 : Math.max(0, 1 - k * 1.8),
+          a: clamp(k * 9.0, 0, 1),
+          glow: k <= 0 ? 0 : Math.max(0, 1 - k * 2.4),
           rot: (i % 2 ? 1 : -1) * 0.055 * (1 - clamp(p, 0, 1))
         });
-        if (t >= land) { const q = Math.max(0, 1 - (t - land) * 18); if (q > sh) sh = q; }
+        if (t >= land) { const q = Math.max(0, 1 - (t - land) * 24); if (q > sh) sh = q; }
       }
       return {
         scale: 1, rotY: 0, rotX: 0, rotZ: 0, tx: 0, ty: 0,
