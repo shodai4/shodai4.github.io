@@ -2047,7 +2047,17 @@ function draw3D(ctx, S, W, H, pose) {
 
 function warp(ctx, tex, tw, th, pix, proj, cols, rows, W, H) {
   const cw = tw / cols, ch = th / rows;
-  const padU = cw * 0.035, padV = ch * 0.035;
+  const padU = cw * 0.025, padV = ch * 0.025;
+  const tri = (q0, q1, q2, a, b, c, d, sx, sy, sw, sh, uW, uH) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]);
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(a, b, c, d, q0[0], q0[1]);
+    ctx.drawImage(tex, sx, sy, sw, sh, 0, 0, uW, uH);
+    ctx.restore();
+  };
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const x0 = -tw / 2 + i * cw, y0 = -th / 2 + j * ch;
@@ -2063,17 +2073,18 @@ function warp(ctx, tex, tw, th, pix, proj, cols, rows, W, H) {
       if (maxX < -W * 0.1 || minX > W * 1.1 || maxY < -H * 0.1 || minY > H * 1.1) continue;
       if ((maxX - minX) < 0.4 || (maxY - minY) < 0.4) continue;
       const uW = xR - xL, uH = yB - yT;
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(p00[0], p00[1]); ctx.lineTo(p10[0], p10[1]); ctx.lineTo(p11[0], p11[1]); ctx.lineTo(p01[0], p01[1]);
-      ctx.closePath();
-      ctx.clip();
-      const a = (p10[0] - p00[0]) / uW, b = (p10[1] - p00[1]) / uW;
-      const c = (p01[0] - p00[0]) / uH, d = (p01[1] - p00[1]) / uH;
-      ctx.transform(a, b, c, d, p00[0], p00[1]);
       const sx = (xL + tw / 2) * pix, sy = (yT + th / 2) * pix;
-      ctx.drawImage(tex, sx, sy, uW * pix, uH * pix, 0, 0, uW, uH);
-      ctx.restore();
+      const sw = uW * pix, sh = uH * pix;
+      /* 三角形1: p00 -> p10 -> p11 */
+      tri(p00, p10, p11,
+        (p10[0] - p00[0]) / uW, (p10[1] - p00[1]) / uW,
+        (p11[0] - p10[0]) / uH, (p11[1] - p10[1]) / uH,
+        sx, sy, sw, sh, uW, uH);
+      /* 三角形2: p00 -> p11 -> p01 */
+      tri(p00, p11, p01,
+        (p11[0] - p01[0]) / uW, (p11[1] - p01[1]) / uW,
+        (p01[0] - p00[0]) / uH, (p01[1] - p00[1]) / uH,
+        sx, sy, sw, sh, uW, uH);
     }
   }
 }
