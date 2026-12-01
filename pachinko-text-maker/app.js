@@ -62,6 +62,73 @@ const FONTS = {
 };
 const DEFAULT_FONT = "reggae";
 
+/* ---- 多言語フォールバック ----
+  アラビア語=Cairo Black / 韓国語=Black Han Sans / 中国語=Noto Sans SC Black（すべて SIL OFL・サブセット同梱）。
+  日本語書体の「後ろ」にだけ差し込むので、和文・英数字の見た目は一切変わらない。
+  （日本語書体が先にヒットするため、和文がこのチェーンまで落ちることはない） */
+const MULTI_FAMILY = '"PKCairo","PKHan","PKSC"';
+Object.keys(FONTS).forEach(k => {
+  const F = FONTS[k];
+  F.family = String(F.family).replace(/,\s*(sans-serif|serif)\s*$/, "," + MULTI_FAMILY + ",$1");
+});
+/* 事前に読む多言語フォント（アラビア語・韓国語は軽いので確実に読み切る。
+   中国語のNoto Sans SCは1.3MBあるので、必要になった時だけブラウザに読ませる） */
+const RE_KANA_ALL  = /[\u3040-\u30FF\u31F0-\u31FF]/;
+const RE_HAN_ALL   = /[\u3005\u3006\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+const MULTI_FONTS = [
+  { fam: "PKCairo", re: /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/ },
+  { fam: "PKHan",   re: /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/ },
+  /* 中国語のNoto Sans SCは1.3MB。中国語とみなした行のときだけ読む */
+  { fam: "PKSC",    re: RE_HAN_ALL, exclude: RE_KANA_ALL, only: isZhLine }
+];
+
+/* 中国語フォント（Noto Sans SC Black）を先頭に使う行かどうかの判定用。
+   「GB2312＋Big5常用字のうち、同梱の日本語書体に入っていない字」の一覧（3,915字）。
+   これが1文字でも入っていて、かな・ハングルを含まない行だけを中国語とみなす
+   （優勝・感謝のような漢字だけの日本語は日本語書体のまま） */
+const ZH_ONLY_CHARS = [
+  "丌专业丛东丝丟丢两严丧丨丫丬丰临为丽举乇么义乌乐乒乓乔乜习乡书乩买亍亏亓亚产亩亲亵亻亿仃仅仉仑仓仡仨仪仫们仳仵份仿伋伕众优伙伛伞伟传伢伤伥伦伧伪伫伲佈佔佘佟你佣佤佥佧佬佴佺佾侄侉侔侗侣侥侦侧侨侩侪侬侷俅俏俜俞俠俦俨俩俪俭俱倀倌倘倜倮债值倾偌偎偭偯偷偺偻偾偿傈傖傢傣傥傧储傩傯傺傻僇僎僦僩僬僱僳儅儆儇儈儋儐儳儸兑兕兖兗內兰关兴兹养兽冁冈军农冯冻冼净凇减凑凤凫凯凳击凼凿刁刂刍划刖刘则刚创删刨别刭刽刿剀剁剂剎剐剑剜剝剡剧剷劁劂劊劐劓劝办务劢动劲劳劻势勋勐勖勛勰勻匀匦匮匾华协单卖卟卡卢卣卤卧卫卹卺厅历厉压厌厍厕厝厢厣厲县叁发变叠另叵叹叻叼叽吆吒吓吕吖吗吞吡吣吧吨启吱吲吳吴吵呃呋呐呒呓呔呕呖呗员呙呛呜呢呤呦呲呸咂咔咕咖咙咚咛咝咣咦咧咩咪咭咱咴咻咿哆哌响哎哏哐哑哒哓哔哕哗哙哚哜哝哞哟哧哪哳哼哿唁唉唑唛唠唢唣唤唧唪唬唰唷唼唿啁啃啉啊啐啕啞啟啡啤啥啦啧啪啬啭啮啵啶啷啸喁喂喈喏喑喔喱喲喳喵喷喹喻喽喾嗆嗉嗌嗍嗎嗑嗒嗓嗖嗝嗡嗥嗦嗨嗪嗫嗬嗯嗲嗳嗵嗶嘀嘁嘈嘌嘍嘎嘏嘐嘞嘟嘣嘤嘧嘬嘭嘮嘰嘹嘻嘿噍噓噔噗噘噙噜噢噥噩噯噱噶噹噻噼嚅嚎嚐嚓嚕嚣嚨嚯嚷囉囊囌囔囝囟囡团囤囪囫园囱围囵图圆圊圣圩圪圬圮圯圳圹场圾坌坍块坚坛坜坝坞坟坠坨坫坭坯坳坶坷坻坼垃垄垅垆垌垒垛垡垦垧垩垫垭垮垲垴垸埂埏埕埘埙埚埝埤埭埯埸埽堇堉堍堑堞堠塄塌塍塥塬塭塽墀墁墉墊墒墙墚增墦墩墼壎壢壩壳壶处备复夔够夠夤夯头夹夺夼奁奂奋奖奭奶她妆妇妈妒妗妞妤妩妪妫妮妯妳姅",
+  "姊姍姒姗姘姝姣姬姹娄娅娆娇娈娌娓娛娣娱娲娴婊婕婧婴婵婶婷婺媧媪媲媳媵媸嫒嫔嫘嫜嫠嫫嫱嫵嬈嬗嬝嬤嬴嬷嬸孓孙孢孪孬孽孿宁宄宓实宠审宪宫宽宾寬对寻导尔尕尘尜尝尥尧尬尴尷层屉屘屙屜屝屢屣屦屨屺屿岁岂岈岍岖岗岘岙岚岛岜岢岣岭岵岽岿峁峄峋峒峤峥峦峴崁崂崃崆崞崤崦崧崭崮崴崽崾嵇嵊嵘嵛嵝嵫嵴嶔嶙嶸巅巔巢巩巯币帅师帏帐帔帕帘帜帟带帧帮帱帻帼幂幛幞幫庀庆庋庐庑库应庙庞废庥庳庹庾廄廑廒廪开异弈弒张弪弹强彀彆彐归录彘彤彥彻徉徕徜徬徵德忄忆忉忏忐忑忒忡忧忪忭忮忾怀态怂怃怄怅怆怊怍怔怵总怼怿恝恧恳恶恸恹恺恻恼恽恿悅悝您悫悬悭悯悱悻惊惋惕惝惦惩惫惬惭惮惯愒愜愠愣愤愦愫愷慑慼憋憝憨憷懂懑懒懔懵戆戋戏戕戗战戢戤戥戬戶户戽戾扃扌扑扒扔扦执扩扪扫扬扭扯扰扳抆抚抟抠抡抢护报抨抿拄拋拎拖拚拟拢拣拥拦拧拨择拴拼拽挎挖挚挛挝挞挠挡挢挣挤挥挪挲挹捂捃捅捆捋捎捞损捡换捣捭捱掂掄掇掊掐掙掭掮掰掳掷掸掺掼揍揎揞揠揪揭揲揸揹揽揿搀搁搂搅搋搌搐搔搛搞搠搡搪搽搿摁摄摅摆摇摈摊摑摒摔摞摟摭摹摻撂撄撅撇撐撑撖撙撢撬撳撵撷撸撺撾撿擀擄擊擋擎擐擗擞擤擭擰擷擻攆攉攏攒攔攙攥攮敉敌敔敛敫斋斓斕斩旎旖旮旯旰时旷昀昕昙昝昤昱显晅晌晓晔晕晖晗晚晡晷晾暂暌暍暧暨暱曆曛曬朊朐术朵杀杂权杈杌杗杨杩极构枓枘枞枣枥枧枨枪枫枭枰枵柃柒柙柜柠查柰柽栀栅标栈栉栊栋栌栎栏树栘栝栳样栾桄桅桉桊桌桕桠桡桢桤桥桦桨桩桫梂梆梡检棂棰棱棵棻棼椐椟椠椤椭楂楗楛楣楦楨楱榀榄榆榇榈榉榍榘榣榦",
+  "榨榫榭榷槔槛槟槠槳樁樑樘樨樯樱樾橐橛橥橫橱橹橼橾檑檔檩檫檯櫝櫥櫬欐欢欤歆歜步歧歲歷歼殁殂殇殒殓殚殛殡殮毁毂每毕毖毗毙毚毡毪毵毹毽氅氆氇氍氐氕氖氘氙氚氟氡氢氦氧氨氩氪氫氬氮氯氰氲氳氵氽汆汇汉汊汍汔汙汛汜污汤汩汴汶汹沅沆沉沏沔沘沟沣沤沥沦沧沩沪沬沭沲泐泔泖泜泞泠泫泮泵泶泷泸泺泻泼泽泾洁洄洇洎洚洧洮洱洹洼浃浆浇浈浊测浍济浏浑浒浓浔浞浠浥浯浼涂涇涉涊涑涔涝涞涟涠涡涣涤润涧涨涩涪涫涮涿淄淖淚淝淠淼渌渍渎渐渑渔渖渗渲渴湄湓湔湣湩溃溅溆溉溧溫溱溴溻溼滁滇滏滗滚滟滠满滢滤滥滦滨滩滹漤漩漪漭漯漳漶潆潇潋潍潑潞潠潢潲澈澉澌澍澜澠澦澧澴澶濉濑濒濞濩濰瀆瀣瀨瀵瀹灏灞灤灬灭灵灶灾灿炀炅炔炕炖炜炝炤炫炱炷炻炼炽烀烁烂烃烊烘烛烤烦烧烨烩烫烬热烯烷焊焐焓焕焖焘焯焰焱煅煆煊煜煞煨煲煳煸煺熒熘熠熳熵燄燙燜燴燸燾爝爱爷爸爹牍牖牠牦牮牯牵牺牿犄犊犋犍犏犛犟犭犰犴犷犸狀狁狈狍狞狨狮狯狰狱狲狳狴狺狻猁猃猎猓猕猙猞猡猢猬猱猸猹獍獐獒獠獬獭獯獷獾玀玆玎玑玛玟玢玥玨玫玮环现玷玺珉珏珐珑珙珧珩珲琊琍琏琐琚琛琦琨琪琬琮琯琰琼瑗瑭瑷璀璁璇璎璐璘璜璟璣璦璨璩璺璿瓒瓖瓚瓞瓤瓯瓴瓿甏甙產甩甭甯电甽甾畀畅畈畎畲畹疃疒疖疗疙疟疠疡疢疤疬疮疯疰疴痄痈痉痖痠痤痦痧痨痪痫痱痹瘀瘃瘅瘊瘌瘐瘓瘕瘗瘘瘙瘛瘥瘦瘩瘪瘫瘭瘳瘵瘸瘺瘼瘾瘿癀癃癍癔癞癟癣癥癫癮癯癱皂皑皤皱皲盅盎盏盐监盔盘盯盱盹盼眍眙眚眢眨眭眯眵眶眾睁睃睏睐睑睜睞睢睪睬睽瞀瞄瞅瞇瞌瞍瞒瞟瞢瞧瞩瞪瞵矓矫矬",
+  "矶矸矽矾矿砀码砉砍砑砖砗砘砚砜砝砟砣砩砬砭砰砷砸砹砻砼砾础硃硇硌硎硐硒硕硖硗硪硭确硷硿碉碘碛碜碟碡碥碰碱碲碳碴碹磉磕磙磲磷磺礅礓礞礤礴礻祆祛祜祧祯祸禚禱离秃秆秈种秫秭积秸秽稂稃稅稆稞稣稳稹穋穌穑穠穷穸窀窆窍窑窜窝窠窥窦窨窬窭窳竖竞竽笃笔笕笤笪笫笮笱笸笺笼笾筇筘筚筛筠筢筲筷筹筻签简箄箅箐箠箢箦箧箨箩箫箬篑篓篙篚篛篡篪篮篱篼篾簋簌簏簖簞簦籁籣籮籲籴类籼籽粑粜粝粞粪粵粼糁糇糈糌糍糕糗糙糝糨糰紇紉紧紱紼絀絕絰絷綁綑綞綠綦緙緣緹縈縐縑縝縯縴縿繅繇繈繒繡繫繳纟纠纡红纣纤纥约级纨纩纪纫纬纭纯纰纱纲纳纵纶纷纸纹纺纽纾线绀绁绂练组绅细织终绉绊绋绌绍绎经绐绑绒结绔绕绗绘给绚绛络绝绞统绠绡绢绣绥绦继绨绩绪绫续绮绯绰绱绲绳维绵绶绷绸绺绻综绽绾绿缀缁缂缃缄缅缆缇缈缉缋缌缍缎缏缑缒缓缔缕编缗缘缙缚缛缜缝缟缠缡缢缣缤缥缦缧缨缩缪缫缬缭缮缯缰缱缲缳缴缵缽罂罄罈罗罚罡罢罱罴罾羁羋羟羡羧羰羼羿翎翘翟翥翮翱耍耑耔耖耠耢耥耦耧耩耪耱耵耷耸聂聃聋职聍联聩聪聱肀肃肜肟肠肤肫肮肷肼肽肾肿胀胁胂胍胗胜胧胨胩胪胫胬胭胰胲胳胶胺脍脎脏脐脑脒脓脔脖脘脞脤脫脬脰脲脶脸腈腊腌腙腚腠腧腩腭腳腻腼腽腾膑膘膛膦膪膻臁臃臊臌臏臢臬舀舄舆舔舡舢舣舨舭舯舰舱舴舻舾艄艉艋艏艰艳艴艹艺艽艿节芄芈芊芎芏芑芗芘芜芡芣芤芨芩芪芮芰芴芷芾苁苄苇苈苊苋苌苍苎苏苕苘苠苤苯苷茁茇茈茌茏茑茔茕茚茛茧茬茭茳茺茼荃荆荇荑荔荚荛荜荞荟荠荡荣荤荥荦荧荨荩荪荫荬荭荮药荸荽莆莒莘莛",
+  "莜莧莩莰莲莳莴莶获莸莹莺莼菀菇菏菔菝菡菥菪菸菹萁萆萊萏萑萘萜萝萤营萦萧萨葑葙葚葜葳葶葸蒇蒈蒉蒌蒎蒗蒞蒯蒴蒺蒽蓀蓓蓝蓟蓠蓣蓥蓦蓰蔌蔣蔥蔫蔷蔸蔹蔺蔻蔼蕖蕙蕞蕤蕲蕴蕹蕺蕻薅薏薰薷藓藿蘅蘑蘧蘩蘸蘼虏虑虛虢虬虮虺虼虽虾虿蚀蚁蚂蚍蚜蚝蚧蚨蚬蚱蚴蚵蚺蛀蛊蛏蛐蛑蛘蛰蛱蛲蛳蛴蜇蜓蜕蜗蜞蜡蜢蜣蜮蜱蜾蝇蝈蝤蝥蝰蝻蝼蝽蝾螃螅螈螋螓螗螞螨螬螭螵蟈蟊蟑蟓蟛蟥蟪蟬蟮蠃蠊蠓蠔蠛蠟蠲蠼衅衔衤补衩衬衮衹袄袅袜袭袼裆裉裊裎裒裢裣裤裥裯裰裱褕褙褚褛褡褰褲褴褽襬襻覜见观规觅视觇览觉觊觋觌觎觏觐觑觔觖觞觥觫觯觳觼訇訏訑訕訢訾詖詨詹詻誊誧說誶諉諶諼謊譆譙讜讠计订讣认讥讦讧讨让讪讫训议讯记讲讳讴讵讶讷许讹论讼讽设访诀证诂诃评诅识诈诉诊诋诌词诎诏译诒诓诔试诖诗诘诙诚诛诜话诞诟诠诡询诣诤该详诧诨诩诫诬语诮误诰诱诲诳说诵诶请诸诹诺读诼诽课诿谀谁谂调谄谅谆谇谈谊谋谌谍谎谏谐谑谒谓谔谕谖谗谘谙谚谛谜谝谟谠谡谢谣谤谥谦谧谨谩谪谫谬谭谮谯谰谱谲谳谴谵谶豇豉豔豭豳貓賅賒賡賬賴賸贗贛贝贞负贡财责贤败账货质贩贪贫贬购贮贯贰贱贲贳贴贵贶贷贸费贺贻贼贽贾贿赀赁赂赃资赅赆赇赈赉赊赋赌赍赎赏赐赓赔赕赖赘赙赚赛赜赝赞赠赡赢赣赵赶趄趋趑趔趕趟趱趴趵趸趼趿跃跄跆跎跑跗跞跤跦跬跷跸跹跺跻跽踅踌踔踡踢踣踩踫踬踮踯踱踹踺踽蹀蹁蹋蹑蹒蹦蹩蹬蹭蹯蹰蹺蹿躂躉躏躐躜躞躲躺軀軎軏軔輞輥轔车轧轨轩轫转轭轮软轰轱轲轳轴轵轶轷轸轹轺轻轼载轾轿辁辂较辄辅辆辇辈辉辊辋辍辎辏辐辑输辔辕辖辗",
+  "辘辙辚辦辩辫辶边辽达迁迆过迈运迓迕还这进远违连迟迤迨迮迳适逄选逊递逛逦逭逯逻遄遗遛遝遢遴邈邋邐邓邕邗邙邛邝邡邢邬邮邰邳邴邶邹邺邻邾郃郄郅郇郏郐郑郓郗郜郝郦郧郫郯郴郸郾鄄鄉鄗鄘鄞鄢鄣鄧鄯鄱鄴鄹酃酆酈酏酐酗酚酝酞酡酤酮酯酰酱酴酶酹酽酾酿醃醅醌醑醚醛醞醣醬醭醮醱釅释釗釙釩釭鈇鈉鈐鈣鈸鈹鈽鈾鉀鉍鉑鉴鉸鉻鉼銎銨銬銮銲銳銻銼鋁鋅鋇鋈鋰錄錕錡錳錶錾鍊鍚鍥鍪鍰鎂鎊鎏鎘鎢鎳鏊鏍鏜鏟鏢鏽鐮鐲鐳鐾鑣鑤鑫鑲钅钆钇针钉钊钋钌钍钎钏钐钒钓钔钕钗钙钚钛钜钝钞钟钠钡钢钣钤钥钦钧钨钩钪钫钬钭钮钯钰钱钲钳钴钵钶钷钸钹钺钻钼钽钾钿铀铁铂铃铄铅铆铈铉铊铋铌铍铎铐铑铒铕铖铗铘铙铛铜铝铞铟铠铡铢铣铤铥铧铨铩铪铫铬铭铮铯铰铱铲铳铴铵银铷铸铹铺铼铽链铿销锁锂锃锄锅锆锇锈锉锊锋锌锍锎锏锐锑锒锓锔锕锖锗锘错锚锛锝锞锟锡锢锣锤锥锦锨锩锪锫锬锭键锯锰锱锲锴锵锶锷锸锹锺锻锼锾锿镀镁镂镄镅镆镇镉镊镌镍镎镏镐镑镒镓镔镖镗镘镙镛镜镝镞镟镡镢镣镤镥镦镧镨镩镪镫镬镭镯镰镱镲镳镶长閎閒閡閩閱闆闈闋闐门闩闪闫闭问闯闰闱闲闳间闵闶闷闸闹闺闻闼闽闾阀阁阂阃阄阅阆阈阉阊阋阌阍阎阏阐阑阒阔阕阖阗阙阚阝队阢阬阱阳阴阵阶阼阽际陆陇陈陉陔陕陘陡陧陨险陴隄隐隳隽难雊雏雒雞雠雩雯雳雾霁霉霭靓靛靥靳靶鞑鞒鞔鞯鞲韁韉韌韦韧韩韪韫韬韹頊頜頫頰頹顓顥页顶顷顸项顺须顼顽顾顿颀颁颂颃预颅领颇颈颉颊颌颍颏颐频颓颔颖颗题颚颛颜额颞颟颠颡颢颤颥颦颧颳颺颼风飑飒飓飕飘飙飚飞飧飨飪餍餚餛餵餿",
+  "饔饜饞饣饥饧饨饩饪饫饬饭饮饯饰饱饲饴饵饶饷饺饼饽饿馀馁馄馅馆馇馈馊馋馍馏馐馑馒馓馔馕馱駙騖騵马驭驮驯驰驱驳驴驵驶驷驸驹驺驻驼驽驾驿骀骁骂骄骅骆骇骈骊骋验骏骐骑骒骓骖骗骘骚骛骜骝骞骟骠骡骢骣骤骥骧骯骱骶骷骺髁髂髅髋髌髒髖髡髹鬃鬈鬍鬏鬓魇魈魉魷鯈鯧鯽鰱鱉鱔鱖鱟鱷鱼鱿鲁鲂鲅鲆鲇鲈鲋鲍鲎鲐鲑鲒鲔鲕鲚鲛鲜鲞鲟鲠鲡鲢鲣鲤鲥鲦鲧鲨鲩鲫鲭鲮鲰鲱鲲鲳鲴鲵鲶鲷鲸鲺鲻鲼鲽鳃鳄鳅鳆鳇鳊鳋鳌鳍鳎鳏鳐鳓鳔鳕鳖鳗鳘鳙鳜鳝鳞鳟鳢鵪鷗鷥鸟鸠鸡鸢鸣鸥鸦鸨鸩鸪鸫鸬鸭鸯鸱鸲鸳鸵鸶鸷鸸鸹鸺鸽鸾鸿鹁鹂鹃鹄鹅鹆鹇鹈鹉鹊鹋鹌鹎鹏鹑鹕鹗鹘鹚鹛鹜鹞鹣鹤鹦鹧鹨鹩鹪鹫鹬鹭鹰鹱鹳鹼鹾麂麇麴麵麽黃黉黑黟黢黧黩黪黾鼋鼍鼐鼗鼙鼢鼯鼴鼷鼹鼽齄齐齑齜齿龀龃龄龅龆龇龈龉龊龋龌龐龔龙龚龛龟￠￡"
+].join("");
+const ZH_ONLY_SET = new Set(Array.from(ZH_ONLY_CHARS));
+
+/* 中国語とみなす行か（かな・ハングルを含まず、日本語書体にない常用漢字を含む） */
+function isZhLine(t) {
+  const s = String(t || "");
+  if (RE_KANA_ALL.test(s) || /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/.test(s)) return false;
+  const chars = Array.from(s);
+  for (let i = 0; i < chars.length; i++) if (ZH_ONLY_SET.has(chars[i])) return true;
+  return false;
+}
+/* 行に使うフォントファミリ。中国語の行だけ同梱のNoto Sans SC Blackを先頭に出す
+   （選んでいる日本語書体はそのまま後ろに残すので、和文が混ざっても崩れない） */
+function familyForLine(text, F) {
+  return isZhLine(text) ? '"PKSC",' + F.family : F.family;
+}
+
+const MULTI_LOADED = {};
+async function ensureMulti(text) {
+  const t = String(text || "");
+  let changed = false;
+  for (let i = 0; i < MULTI_FONTS.length; i++) {
+    const m = MULTI_FONTS[i];
+    if (!m.re.test(t) || MULTI_LOADED[m.fam]) continue;
+    if (m.exclude && m.exclude.test(t)) continue;
+    if (m.only && !m.only(t)) continue;
+    const spec = '900 120px "' + m.fam + '"';
+    try { await document.fonts.load(spec, t); } catch (e) {}
+    let ok = false;
+    try { ok = document.fonts.check(spec, t); } catch (e) { ok = false; }
+    if (ok) { MULTI_LOADED[m.fam] = true; changed = true; }
+  }
+  return changed;
+}
+
 /* ---- フォント読み込み（document.fonts で完了を待ってから描画する） ---- */
 const FONT_LOADED = {};
 function famOf(F) { return F.family.split(",")[0].replace(/["']/g, "").trim(); }
@@ -251,9 +318,11 @@ function makePalette(o, li) {
 const mcv = cv2d(8, 8);
 const mctx = mcv.getContext("2d");
 
-function setFont(ctx, size, F) {
-  ctx.font = F.weight + " " + size + "px " + F.family;
-  try { ctx.letterSpacing = "0px"; } catch (e) {}
+function setFont(ctx, size, F, spacing, family) {
+  ctx.font = F.weight + " " + size + "px " + (family || F.family);
+  /* 字間は詰める（日本語の見た目）。ただしシェーピング描画では字間0でも
+     アラビア語の合字が切れることがあるので "normal" を使う */
+  try { ctx.letterSpacing = spacing === undefined ? "0px" : spacing; } catch (e) {}
 }
 function measure(ctx, base, F, t) {
   setFont(ctx, base, F);
@@ -295,7 +364,55 @@ function hashStr(s) {
 }
 
 const BASE_PX = 200;
+
+/* =========================================================
+   文字種の判定（1文字ずつに割ると壊れる言語か）
+   - アラビア語・ヘブライ語・タイ語・インド系・結合記号・ZWJ を含む行は
+     字形が前後の文字で変わる／右から左に並ぶので、行単位の一括描画に切り替える
+   - 日本語・英語・数字だけの行は今まで通り「1文字＝1金属塊」で描く
+========================================================= */
+const RE_ARABIC   = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const RE_HEBREW   = /[\u0590-\u05FF\uFB1D-\uFB4F]/;
+const RE_THAI     = /[\u0E00-\u0E7F]/;
+const RE_COMPLEX  = /[\u0900-\u0DFF\u0F00-\u0FFF\u1000-\u109F\u1780-\u17FF]/;
+const RE_COMBINING= /[\u0300-\u036F\u0483-\u0489\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u093C\u093E-\u094F\u0951-\u0957\u0F71-\u0F84]/;
+const RE_JOINER   = /[\u200C\u200D\uFE0E\uFE0F]/;
+const RE_RTL_CHAR = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const RE_LTR_CHAR = /[A-Za-z\u00C0-\u02AF\u0370-\u058F\u0900-\u1FFF\u2C00-\uD7FF\uF900-\uFAFF]/;
+
+function needsShaping(t) {
+  return RE_ARABIC.test(t) || RE_HEBREW.test(t) || RE_THAI.test(t) ||
+         RE_COMPLEX.test(t) || RE_COMBINING.test(t) || RE_JOINER.test(t);
+}
+/* 行の地の文の向き（最初の強い文字で決める＝Unicodeの段落方向と同じ考え方） */
+function lineDir(t) {
+  const chars = Array.from(t);
+  for (let i = 0; i < chars.length; i++) {
+    if (RE_RTL_CHAR.test(chars[i])) return "rtl";
+    if (RE_LTR_CHAR.test(chars[i])) return "ltr";
+  }
+  return "ltr";
+}
+
+/* 行全体を1回のfillText/strokeTextで描くための下準備（幅とインクの天地を実測） */
+function planShapedLine(text, F, o, li) {
+  const dir = lineDir(text);
+  const fam = familyForLine(text, F);
+  mctx.save();
+  setFont(mctx, BASE_PX, F, "normal", fam);
+  try { mctx.direction = dir; } catch (e) {}
+  let m = null;
+  try { m = mctx.measureText(text); } catch (e) { m = null; }
+  const w = Math.max(1, (m && m.width) || BASE_PX * 0.6 * Array.from(text).length);
+  const asc = clamp((m && m.actualBoundingBoxAscent) || BASE_PX * 0.80, BASE_PX * 0.35, BASE_PX * 1.5);
+  const desc = clamp((m && m.actualBoundingBoxDescent) || BASE_PX * 0.16, 0, BASE_PX * 0.6);
+  mctx.restore();
+  return { shape: true, t: text, dir, glyphs: [], w, base: BASE_PX, asc, desc, family: fam };
+}
+
 function planLine(text, F, o, li) {
+  if (needsShaping(text)) return planShapedLine(text, F, o, li);
+  const fam = familyForLine(text, F);
   const j = clamp((o.jump === undefined ? 65 : o.jump) / 100, 0, 1.2);
   const seed = (((o.seed | 0) * 2654435761) ^ (li * 7919 + 13) ^ hashStr(text)) >>> 0;
   const rnd = mulberry32(seed);
@@ -307,7 +424,7 @@ function planLine(text, F, o, li) {
     const ch = chars[i];
     const f = charFactor(ch, j, i === 0);
     const size = BASE_PX * f;
-    setFont(mctx, size, F);
+    setFont(mctx, size, F, undefined, fam);
     const m = mctx.measureText(ch);
     let adv = m.width * track;
     if (RE_PUNC.test(ch)) adv *= 0.84;
@@ -318,7 +435,7 @@ function planLine(text, F, o, li) {
     glyphs.push({ ch, f, adv, rot, dy, x, cx: 0, asc, dsc });
     x += adv;
   }
-  return { glyphs, w: Math.max(1, x), base: BASE_PX };
+  return { glyphs, w: Math.max(1, x), base: BASE_PX, family: fam };
 }
 
 function buildLayout(phrase, W, H, o) {
@@ -345,6 +462,12 @@ function buildLayout(phrase, W, H, o) {
     let top = 1e9, bot = -1e9;
     items.forEach((it, i) => {
       const k = sizes[i] / it.p.base;
+      if (it.p.shape) {
+        /* シェーピング行は行全体の実測インクで天地を取る */
+        top = Math.min(top, ys[i] - it.p.asc * k);
+        bot = Math.max(bot, ys[i] + it.p.desc * k);
+        return;
+      }
       for (const gl of it.p.glyphs) {
         const dy = gl.dy * k;
         top = Math.min(top, ys[i] + dy - ascR * sizes[i] * gl.f);
@@ -373,6 +496,14 @@ function buildLayout(phrase, W, H, o) {
   const lines = items.map((it, i) => {
     const k = sizes[i] / it.p.base;
     const lineW = it.p.w * k;
+    if (it.p.shape) {
+      const asc = it.p.asc * k, dsc = it.p.desc * k;
+      return {
+        t: it.t, size: sizes[i], baseline: g.ys[i] - (g.top + g.bot) / 2, w: lineW,
+        shape: true, dir: it.p.dir, asc, dsc, inkA: -asc, inkB: dsc, family: it.p.family,
+        ow: 0.74   /* シェーピング書体は字画がもともと太いので、黒フチを少し細くして穴を潰さない */
+      };
+    }
     const glyphs = it.p.glyphs.map(gl => ({
       ch: gl.ch, f: gl.f, size: sizes[i] * gl.f,
       cx: gl.x * k + gl.adv * k / 2 - lineW / 2,
@@ -389,7 +520,7 @@ function buildLayout(phrase, W, H, o) {
     if (!(inkB > inkA)) { inkA = -sizes[i] * 0.8; inkB = sizes[i] * 0.1; }
     return {
       t: it.t, size: sizes[i], baseline: g.ys[i] - (g.top + g.bot) / 2, w: lineW, glyphs,
-      inkA, inkB
+      inkA, inkB, family: it.p.family
     };
   });
 
@@ -431,6 +562,19 @@ function glyphMetal(ctx, g, stops, ang) {
   return gr;
 }
 
+/* 行全体の金属グラデーション（シェーピング行用。行のインクの天地に合わせる） */
+function lineMetal(ctx, ln, stops, ang) {
+  const asc = ln.asc || ln.size * 0.8;
+  const dsc = ln.dsc || 0;
+  const h = Math.max(ln.size * 0.35, asc + dsc);
+  const cy = (ln.baseline || 0) + (dsc - asc) / 2;
+  const c = Math.cos(ang), s2 = Math.sin(ang);
+  const len = h / Math.max(0.4, Math.abs(s2));
+  const gr = ctx.createLinearGradient(-c * len / 2, cy - s2 * len / 2, c * len / 2, cy + s2 * len / 2);
+  stops.forEach(st => gr.addColorStop(st[0], st[1]));
+  return gr;
+}
+
 function paintText(ctx, L, o) {
   ctx.save();
   ctx.rotate(L.rot);
@@ -442,6 +586,7 @@ function paintText(ctx, L, o) {
   ctx.miterLimit = 2.2;
   if (o.dx || o.dy) ctx.translate(o.dx || 0, o.dy || 0);
   for (const ln of L.lines) {
+    if (ln.shape) { paintRun(ctx, L, ln, o); continue; }
     const base = ln.size || L.size || 1;
     for (const g of ln.glyphs) {
       if (!g.ch || !g.ch.trim()) continue;
@@ -449,7 +594,7 @@ function paintText(ctx, L, o) {
       ctx.save();
       ctx.translate(g.cx, ln.baseline + (g.dy || 0));
       if (g.rot) ctx.rotate(g.rot);
-      setFont(ctx, g.size, L.font);
+      setFont(ctx, g.size, L.font, undefined, ln.family);
       /* 文字ごとに金属グラデを張る（パチンコの7図柄と同じ「1文字=1金属塊」） */
       let fill = o.fill;
       if (o.stops) fill = glyphMetal(ctx, g, o.stops, o.gradAngle);
@@ -462,6 +607,27 @@ function paintText(ctx, L, o) {
       }
       ctx.restore();
     }
+  }
+  ctx.restore();
+}
+
+/* シェーピング行を丸ごと描く。1文字に割らないのでアラビア語の連結・RTL・合字がそのまま生きる */
+function paintRun(ctx, L, ln, o) {
+  ctx.save();
+  ctx.direction = ln.dir || "ltr";
+  setFont(ctx, ln.size, L.font, "normal", ln.family);
+  let fill = o.fill;
+  if (o.stops) fill = lineMetal(ctx, ln, o.stops, o.gradAngle);
+  const y = ln.baseline || 0;
+  if (o.lw && (o.stroke || fill)) {
+    ctx.lineWidth = o.lw; ctx.strokeStyle = o.stroke || fill;
+    ctx.strokeText(ln.t, 0, y);
+  }
+  if (fill) { ctx.fillStyle = fill; ctx.fillText(ln.t, 0, y); }
+  if (o.bolden) {
+    ctx.lineWidth = ((L.font.bolden || 0) + (o.extraBold || 0)) * ln.size;
+    ctx.strokeStyle = fill || o.stroke;
+    ctx.strokeText(ln.t, 0, y);
   }
   ctx.restore();
 }
@@ -483,8 +649,9 @@ function paintBlock(ctx, L, o, pals) {
 
 function paintLineBlock(ctx, L, o, pal) {
   const size = L.size;
+  const owLine = ((L.lines && L.lines[0] && L.lines[0].ow) || 1);
   /* パチンコの分厚い金属文字：黒フチも内リムも太く、下に重い影を落とす */
-  const Wo = size * 0.098 * o.border * ((L.font && L.font.ow) || 1);
+  const Wo = size * 0.098 * o.border * ((L.font && L.font.ow) || 1) * owLine;
   const Wm = size * 0.030 * o.border;
   const Wr = size * 0.017 * o.border;
   /* 塗りは bolden 分だけ太らせているので、縁取りも同じ分だけ外へ広げる
@@ -674,7 +841,7 @@ function buildSprite(phrase, o) {
   sg.addColorStop(0, rgb(light(pal.ext, 0.15)));
   sg.addColorStop(0.5, rgb(pal.ext));
   sg.addColorStop(1, rgb(dark(pal.ext, 0.45)));
-  const Wo = L.size * 0.078 * o.border * ((L.font && L.font.ow) || 1);
+  const Wo = L.size * 0.078 * o.border * ((L.font && L.font.ow) || 1) * ((L.lines && L.lines[0] && L.lines[0].ow) || 1);
   const bolW = (L.font.bolden || 0) * L.size;
   s.lineJoin = "round";
   paintText(s, L, { lw: bolW + 2 * Wo, stroke: sg, fill: sg });
@@ -2281,6 +2448,7 @@ $("#font").onchange = async e => {
   state.font = e.target.value;
   setFontState("読込中…", "");
   const ok = await ensureFont(state.font, (state.text || "あ漢") + "ア!?");
+  await ensureMulti(state.text);
   setFontState(ok ? "✓" : "読込失敗", ok ? "ok" : "ng");
   sceneCache.clear();
   update(true);
@@ -2297,7 +2465,26 @@ $("#loops").onchange = e => { state.loops = +e.target.value; save(); };
 
 /* text */
 $("#text").value = state.text;
-$("#text").oninput = e => { state.text = e.target.value; update(); };
+$("#text").oninput = e => {
+  state.text = e.target.value;
+  update();
+  /* アラビア語・ハングルが入ったら極太の同梱フォントを読みにいく */
+  ensureMulti(state.text).then(ch => { if (ch) { sceneCache.clear(); } });
+};
+
+/* 多言語サンプル */
+const PRESETS_I18N = ["مبروك!", "حظ سعيد", "대박!", "가즈아!", "太神了!", "發大財!"];
+PRESETS_I18N.forEach(p => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = p; b.dir = needsShaping(p) ? lineDir(p) : "auto";
+  b.onclick = async () => {
+    state.text = p; $("#text").value = p;
+    await ensureMulti(p);
+    sceneCache.clear(); update(true);
+  };
+  const wrap = $("#presetsI18n");
+  if (wrap) wrap.appendChild(b);
+});
 
 /* colors */
 $$("#colors input[type=color]").forEach(inp => {
@@ -2364,6 +2551,7 @@ $("#reseed").onclick = () => {
 /* exports */
 $("#dlPng").onclick = async () => {
   await ensureFont(state.font, (state.text || "激アツ") + "あ漢ア!?");
+  await ensureMulti(state.text);
   const o0 = Object.assign({}, state, { motion: state.motion });
   const c = renderFrame(state.text || "激アツ", o0, restOf(o0), 20, null, 2);
   const out = downscale(c, SIZES[state.size].w, SIZES[state.size].h);
@@ -2371,6 +2559,7 @@ $("#dlPng").onclick = async () => {
 };
 $("#dlApng").onclick = async () => {
   await ensureFont(state.font, (state.text || "激アツ") + "あ漢ア!?");
+  await ensureMulti(state.text);
   const btn = $("#dlApng");
   btn.disabled = true; const old = btn.textContent; btn.textContent = "生成中…";
   try {
@@ -2520,6 +2709,7 @@ async function ensureRowFonts() {
   const fonts = Array.from(new Set(rows.map(r => r.font).filter(Boolean)));
   const text = rows.map(r => r.text).join("");
   for (let i = 0; i < fonts.length; i++) await ensureFont(fonts[i], text || "あ漢");
+  await ensureMulti(text);
   return rows;
 }
 
@@ -2826,6 +3016,7 @@ async function boot() {
   // 選択中のフォントを確実に読み終えてから描き始める
   setFontState("読込中…", "");
   const ok = await ensureFont(state.font, (state.text || "激アツ") + "あ漢ア!?");
+  await ensureMulti(state.text);
   setFontState(ok ? "✓" : "読込失敗", ok ? "ok" : "ng");
   sceneCache.clear();
   requestAnimationFrame(loop);
@@ -2844,6 +3035,9 @@ window.PT = {
   state,
   FONTS,
   ensureFont,
+  ensureMulti,
+  needsShaping,
+  lineDir,
   loaded: () => Object.assign({}, FONT_LOADED),
   clearCache: () => sceneCache.clear(),
   SIZES,

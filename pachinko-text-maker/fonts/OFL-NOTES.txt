@@ -1,0 +1,23 @@
+多言語用フォントのライセンスと加工について
+==========================================
+
+このフォルダの woff2 は、すべて SIL Open Font License 1.1（OFL）で配布されている
+フォントを、このページで使う文字だけに絞って（サブセット化して）同梱しています。
+
+  Cairo-Black.woff2            … Cairo（The Cairo Project Authors）  OFL-Cairo.txt
+      wght=900 の静的インスタンスを、アラビア文字・ラテン文字・記号に絞って woff2 化。
+      アラビア語（右から左・文字連結）用。
+
+  BlackHanSans-Regular.woff2   … Black Han Sans（The Black Han Sans Project Authors）  OFL-BlackHanSans.txt
+      ハングル（U+AC00-D7A3）・ハングル字母・ラテン文字に絞って woff2 化。韓国語用。
+
+  NotoSansSC-Black.woff2       … Noto Sans SC（Copyright 2014-2021 Adobe）  OFL-NotoSansSC.txt
+      wght=900 の静的インスタンスを、GB2312（簡体字）と Big5 常用字（繁体字）の
+      漢字 9,028 字＋英数字・約物に絞って woff2 化。中国語用。
+
+サブセット化は OFL の「改変」にあたりますが、予約フォント名（Reserved Font Name）は
+使っていません（ページ内のファミリ名は PKCairo / PKHan / PKSC）。OFL の条件に従い、
+ライセンス全文（OFL-*.txt）を同じフォルダに同梱しています。
+
+日本語の5書体（DelaGothicOne / KaiseiTokumin / MochiyPopOne / ReggaeOne / RocknRollOne）
+も同じく OFL のサブセットです。

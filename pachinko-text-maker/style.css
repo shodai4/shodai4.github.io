@@ -4,6 +4,12 @@
 @font-face{font-family:"PKMochi";src:url("fonts/MochiyPopOne-Regular.woff2") format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"PKRock";src:url("fonts/RocknRollOne-Regular.woff2") format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"PKaisei";src:url("fonts/KaiseiTokumin-ExtraBold.woff2") format("woff2");font-weight:800;font-display:block}
+/* 多言語用の極太書体（同じく SIL OFL・サブセット同梱）
+   PKCairo=アラビア語 / PKHan=韓国語 / PKSC=中国語（簡体・繁体の常用字）
+   日本語の書体チェーンの後ろにぶら下げるので、和文の見た目は変わらない */
+@font-face{font-family:"PKCairo";src:url("fonts/Cairo-Black.woff2") format("woff2");font-weight:400 900;font-style:normal;font-display:block}
+@font-face{font-family:"PKHan";src:url("fonts/BlackHanSans-Regular.woff2") format("woff2");font-weight:400 900;font-style:normal;font-display:block}
+@font-face{font-family:"PKSC";src:url("fonts/NotoSansSC-Black.woff2") format("woff2");font-weight:400 900;font-style:normal;font-display:block}
 
 :root{
   --bg:#0a0910; --card:#151320; --card2:#1d1a2b; --line:rgba(255,255,255,.09);
