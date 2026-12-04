@@ -1,0 +1,24 @@
+App Store スクショ — 同梱フォントのライセンス
+
+fonts/ に置いた書体はいずれも SIL Open Font License 1.1 で配布されています。
+サブセット化（グリフの削減）は行っていますが、書体名・著作権表示は変更していません。
+
+- NotoSansJP-Medium.woff2 / NotoSansJP-Bold.woff2 / NotoSansJP-Black.woff2
+  Noto Sans JP — Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+  https://fonts.google.com/noto/specimen/Noto+Sans+JP
+  → fonts/OFL-notosansjp.txt
+
+- MPLUSRounded1c-ExtraBold.woff2
+  M PLUS Rounded 1c — Copyright 2016 The M+ Project Authors.
+  https://fonts.google.com/specimen/M+PLUS+Rounded+1c
+  → fonts/OFL-mplusrounded1c.txt
+
+- DotGothic16-Regular.woff2
+  DotGothic16 — Copyright 2020 The DotGothic16 Project Authors.
+  https://fonts.google.com/specimen/DotGothic16
+  → fonts/OFL-dotgothic16.txt
+
+- ShipporiMincho-Bold.woff2
+  Shippori Mincho — Copyright 2020 The Shippori Mincho Project Authors.
+  https://fonts.google.com/specimen/Shippori+Mincho
+  → fonts/OFL-shipporimincho.txt
