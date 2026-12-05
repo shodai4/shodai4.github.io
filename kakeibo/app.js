@@ -183,9 +183,15 @@
   }
 
   function renderInputHint() {
-    var p = state.data.calc.people[state.person];
+    var calc = state.data.calc;
+    var p = calc.people[state.person];
     var label = state.sign < 0 ? '家計から出した分として、残高から引きます' : '立て替えた分として、残高に戻します';
-    $('#inputHint').textContent = personName(state.person) + 'の残り ' + fmt(p.remaining) + '円。' + label + '。';
+    if (!calc.salarySet) {
+      $('#inputHint').textContent = '今月の給料がまだ入っていません。' + personName(state.person) + 'の残りは ' + fmt(p.remaining) + '円です。';
+    } else {
+      $('#inputHint').textContent = personName(state.person) + 'の残り ' + fmt(p.remaining) + '円。' + label + '。';
+    }
+    $('#setupLink').hidden = !!calc.salarySet;
   }
 
   function escapeHtml(text) {
@@ -463,6 +469,10 @@
     $('#salaryForm').addEventListener('submit', saveSalary);
     $('#fixedForm').addEventListener('submit', submitFixed);
     $('#copyFixed').addEventListener('click', copyFixed);
+    $('#setupLink').addEventListener('click', function () {
+      switchTab('fixed');
+      $('#salaryInput').focus();
+    });
 
     $('#entryList').addEventListener('click', function (event) {
       var btn = event.target.closest('.entry');
