@@ -1,0 +1,5 @@
+# お小遣い家計簿 — Supabase 設定（デプロイ用の最小構成）
+project_id = "xxzmrdfroqeflfgszgls"
+
+[functions.kakeibo]
+verify_jwt = false

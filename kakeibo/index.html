@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="theme-color" content="#f7f5f0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>お小遣い家計簿</title>
+<link rel="stylesheet" href="style.css?v=20261205a">
+</head>
+<body>
+
+<!-- ログイン -->
+<div id="login" class="login" hidden>
+  <div class="login-inner">
+    <p class="login-title">お小遣い家計簿</p>
+    <p class="login-note">合言葉を入れてください</p>
+    <form id="loginForm" autocomplete="off">
+      <input id="pinInput" class="pin-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="••••••" aria-label="合言葉">
+      <button class="btn primary" type="submit">開く</button>
+    </form>
+    <p id="loginError" class="error" role="alert"></p>
+  </div>
+</div>
+
+<!-- 本体 -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-left">
+      <span class="app-name">お小遣い</span>
+      <button id="prevMonth" class="month-btn" aria-label="前の月">‹</button>
+      <button id="monthLabel" class="month-label" title="今月に戻る">2026年12月</button>
+      <button id="nextMonth" class="month-btn" aria-label="次の月">›</button>
+    </div>
+    <button id="pinBtn" class="text-btn">PIN</button>
+  </header>
+
+  <div class="balances" id="balances"></div>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab is-active" data-tab="input">入力</button>
+    <button class="tab" data-tab="list">今月・履歴</button>
+    <button class="tab" data-tab="fixed">給料・諸経費</button>
+  </nav>
+
+  <main>
+    <!-- 入力 -->
+    <section class="pane is-active" id="pane-input">
+      <form id="entryForm" class="card form-card" autocomplete="off">
+        <div class="field">
+          <span class="field-label">誰</span>
+          <div class="seg" id="personSeg" role="tablist">
+            <button type="button" class="seg-btn is-active" data-person="sho" role="tab">翔</button>
+            <button type="button" class="seg-btn" data-person="moe" role="tab">萌</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">種類</span>
+          <div class="seg seg-sign" id="signSeg" role="tablist">
+            <button type="button" class="seg-btn is-active" data-sign="-1" role="tab">
+              <span class="sign">−</span><span class="seg-main">家計から出した</span>
+            </button>
+            <button type="button" class="seg-btn" data-sign="1" role="tab">
+              <span class="sign">＋</span><span class="seg-main">お小遣いから立て替えた</span>
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">金額</span>
+          <div class="amount-row">
+            <input id="amountInput" class="amount-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="0" aria-label="金額">
+            <span class="yen">円</span>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">メモ</span>
+          <input id="memoInput" class="text-input" type="text" maxlength="40" placeholder="コーナン" aria-label="メモ">
+        </div>
+        <button class="btn primary record" type="submit">記録する</button>
+        <p class="hint" id="inputHint"></p>
+      </form>
+    </section>
+
+    <!-- 今月・履歴 -->
+    <section class="pane" id="pane-list">
+      <div class="card detail-card" id="detail"></div>
+      <div class="list-head">
+        <span class="list-title">記録</span>
+        <span class="list-count" id="entryCount"></span>
+      </div>
+      <div id="entryList" class="entry-list"></div>
+    </section>
+
+    <!-- 給料・諸経費 -->
+    <section class="pane" id="pane-fixed">
+      <form id="salaryForm" class="card" autocomplete="off">
+        <div class="field">
+          <span class="field-label">給料（手取り）</span>
+          <div class="amount-row small">
+            <input id="salaryInput" class="amount-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="0" aria-label="給料">
+            <span class="yen">円</span>
+          </div>
+        </div>
+        <button class="btn" type="submit">保存</button>
+      </form>
+
+      <div class="card calc-card" id="calcCard"></div>
+
+      <div class="list-head">
+        <span class="list-title">諸経費</span>
+        <button id="copyFixed" class="text-btn">先月から引き継ぐ</button>
+      </div>
+      <div id="fixedList" class="fixed-list"></div>
+
+      <form id="fixedForm" class="card inline-form" autocomplete="off">
+        <input id="fixedLabel" class="text-input" type="text" maxlength="20" placeholder="通勤交通費" aria-label="項目名">
+        <input id="fixedAmount" class="text-input amount" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="0" aria-label="金額">
+        <button class="btn" type="submit">追加</button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- 記録の編集 -->
+<div id="editSheet" class="sheet" hidden>
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <span class="sheet-title">記録を修正</span>
+      <button id="editClose" class="text-btn">閉じる</button>
+    </div>
+    <div class="field">
+      <span class="field-label">誰</span>
+      <div class="seg" id="editPersonSeg">
+        <button type="button" class="seg-btn" data-person="sho">翔</button>
+        <button type="button" class="seg-btn" data-person="moe">萌</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label">種類</span>
+      <div class="seg" id="editSignSeg">
+        <button type="button" class="seg-btn" data-sign="-1"><span class="sign">−</span><span class="seg-main">家計から出した</span></button>
+        <button type="button" class="seg-btn" data-sign="1"><span class="sign">＋</span><span class="seg-main">立て替えた</span></button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label">金額</span>
+      <div class="amount-row small">
+        <input id="editAmount" class="amount-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="7" aria-label="金額">
+        <span class="yen">円</span>
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label">メモ</span>
+      <input id="editMemo" class="text-input" type="text" maxlength="40" aria-label="メモ">
+    </div>
+    <div class="sheet-actions">
+      <button id="editDelete" class="btn danger">削除</button>
+      <button id="editSave" class="btn primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- PIN変更 -->
+<div id="pinSheet" class="sheet" hidden>
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <span class="sheet-title">合言葉の変更</span>
+      <button id="pinClose" class="text-btn">閉じる</button>
+    </div>
+    <div class="field">
+      <span class="field-label">新しい合言葉（4〜12桁）</span>
+      <input id="newPin" class="text-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="12" aria-label="新しい合言葉">
+    </div>
+    <div class="field">
+      <span class="field-label">もう一度</span>
+      <input id="newPin2" class="text-input" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="12" aria-label="新しい合言葉（確認）">
+    </div>
+    <div class="sheet-actions">
+      <button id="logoutBtn" class="btn">ログアウト</button>
+      <button id="pinSave" class="btn primary">変更する</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js?v=20261205a"></script>
+</body>
+</html>
