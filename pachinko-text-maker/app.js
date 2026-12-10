@@ -2755,12 +2755,60 @@ async function indexedScanlines(img, pal, cache) {
   return z;
 }
 
-async function buildIndexedAPNG(imageDatas, w, h, delays, loops) {
+/* 全フレームを1枚のパレットで圧縮する（パレット生成＋各フレームのdeflate）。
+   圧縮結果 zs を保持しておけば、サイズ超過時のフレーム間引きは
+   「zsから選び直してAPNGを組み直すだけ」で済む（再圧縮しない）。 */
+async function encodeFrames(imageDatas, onStep) {
   const pal = buildPalette(imageDatas, 250);
   const cache = new Map();
   const zs = [];
-  for (const img of imageDatas) zs.push(await indexedScanlines(img, pal, cache));
+  for (let i = 0; i < imageDatas.length; i++) {
+    const img = imageDatas[i];
+    zs.push(await indexedScanlines(img, pal, cache));
+    imageDatas[i] = null;            /* 1フレームずつ手放してピークメモリを抑える */
+    if (onStep) onStep(i + 1, imageDatas.length);
+    await yieldUI();                 /* 圧縮中もUIを止めない */
+  }
+  return { pal, zs };
+}
 
+/* 組み上がるAPNGのバイト数を、圧縮済みデータから正確に算出する */
+function apngBytes(zs, pal) {
+  let lastAlpha = 255;
+  for (let i = 0; i < pal.length; i++) if (pal[i][3] !== 255) lastAlpha = i;
+  let size = 8 + 25 + (12 + pal.length * 3) + (12 + lastAlpha + 1) + 20 + 12; /* 署名/IHDR/PLTE/tRNS/acTL/IEND */
+  for (let i = 0; i < zs.length; i++) {
+    size += 38;                       /* fcTL */
+    size += 12 + zs[i].length + (i ? 4 : 0); /* IDAT(先頭) / fdAT */
+  }
+  return size;
+}
+
+/* n枚からk枚を均等に選ぶ（今までの間引きと同じ間隔） */
+function pickFrameIndices(n, k) {
+  if (k >= n) { const all = []; for (let i = 0; i < n; i++) all.push(i); return all; }
+  const keep = [];
+  for (let i = 0; i < k; i++) keep.push(Math.round(i * (n - 1) / (k - 1)));
+  return Array.from(new Set(keep));
+}
+
+/* 上限バイト数に収まる最大フレーム数（均等間引き）を選ぶ。再圧縮なし。 */
+function fitFrameIndices(zs, pal, limit) {
+  const n = zs.length;
+  const all = pickFrameIndices(n, n);
+  if (n <= 6 || apngBytes(all.map(i => zs[i]), pal) <= limit) return all;
+  let lo = 6, hi = n - 1, best = 6;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const idx = pickFrameIndices(n, mid);
+    if (apngBytes(idx.map(i => zs[i]), pal) <= limit) { best = idx.length; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return pickFrameIndices(n, best);
+}
+
+/* 圧縮済みフレームからAPNGを組み立てる */
+function assembleAPNG(zs, w, h, delays, loops, pal) {
   const parts = [];
   parts.push(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
 
@@ -2783,7 +2831,7 @@ async function buildIndexedAPNG(imageDatas, w, h, delays, loops) {
   }
 
   const actl = new Uint8Array(8);
-  new DataView(actl.buffer).setUint32(0, imageDatas.length);
+  new DataView(actl.buffer).setUint32(0, zs.length);
   new DataView(actl.buffer).setUint32(4, loops);
   parts.push(chunk("acTL", actl));
 
@@ -2807,11 +2855,23 @@ async function buildIndexedAPNG(imageDatas, w, h, delays, loops) {
   return out;
 }
 
+/* 画像データ一式からAPNGを作る（従来API。圧縮→組み立て） */
+async function buildIndexedAPNG(imageDatas, w, h, delays, loops) {
+  const { pal, zs } = await encodeFrames(imageDatas);
+  return assembleAPNG(zs, w, h, delays, loops, pal);
+}
+
 function imageDataOf(cv) {
   return cv.getContext("2d").getImageData(0, 0, cv.width, cv.height);
 }
 
-async function makeAPNGFor(o, phrase) {
+/* APNG書き出し用のスーパーサンプリング倍率。
+   1.5倍で描いてから縮小していたのを1.1倍へ（480×405→352×297の描画で済み、
+   発色・輪郭は実寸320×270で見て遜色ないことを確認済み）。 */
+const APNG_SS = 1.1;
+const APNG_MAX_BYTES = 950000;
+
+async function makeAPNGFor(o, phrase, onStep) {
   const animO = Object.assign({}, o, { size: "anim" });
   const sz = SIZES.anim;
   const dur = durOf(o);
@@ -2819,47 +2879,64 @@ async function makeAPNGFor(o, phrase) {
   const loops = o.loops || 1;
   const n = clamp(Math.round(dur * fps), 4, 30);
 
-  const canvases = [];
-  for (let i = 0; i < n; i++) {
-    const c = renderFrame(phrase, animO, i / n, i, null, 1.5);
-    canvases.push(downscale(c, sz.w, sz.h));
-    if (i % 4 === 3) await yieldUI();
-  }
-  let datas = canvases.map(imageDataOf);
-  let bytes = await buildIndexedAPNG(datas, sz.w, sz.h, datas.map(() => Math.round((dur * 1000) / datas.length)), loops);
+  /* 縮小用のキャンバスは1枚を使い回す（フレームごとに480×405のキャンバスを
+     30枚抱えていたのをやめて、ピークメモリを大幅に削減） */
+  const tmp = cv2d(sz.w, sz.h);
+  const tc = tmp.getContext("2d");
+  tc.imageSmoothingEnabled = true;
+  tc.imageSmoothingQuality = "high";
 
-  let guard = 0;
-  while (bytes.length > 950000 && datas.length > 6 && guard < 4) {
-    const k = Math.max(6, Math.floor(datas.length * 0.75));
-    const keep = [];
-    for (let i = 0; i < k; i++) keep.push(Math.round(i * (datas.length - 1) / (k - 1)));
-    datas = Array.from(new Set(keep)).map(i => datas[i]);
-    bytes = await buildIndexedAPNG(datas, sz.w, sz.h, datas.map(() => Math.round((dur * 1000) / datas.length)), loops);
-    guard++;
+  const datas = [];
+  for (let i = 0; i < n; i++) {
+    const c = renderFrame(phrase, animO, i / n, i, null, APNG_SS);
+    tc.clearRect(0, 0, sz.w, sz.h);
+    tc.drawImage(c, 0, 0, sz.w, sz.h);
+    datas.push(tc.getImageData(0, 0, sz.w, sz.h));
+    if (onStep) onStep(i + 1, n, "draw");
+    await yieldUI();
   }
-  return { bytes, frames: datas.length, size: bytes.length, dur };
+
+  const { pal, zs } = await encodeFrames(datas, (d, t) => { if (onStep) onStep(d, t, "encode"); });
+
+  /* 950KB超えは、圧縮済みフレームを間引いて組み直すだけ（再描画も再圧縮もしない） */
+  const keep = fitFrameIndices(zs, pal, APNG_MAX_BYTES);
+  const kept = keep.map(i => zs[i]);
+  const bytes = assembleAPNG(kept, sz.w, sz.h,
+    kept.map(() => Math.round((dur * 1000) / kept.length)), loops, pal);
+  return { bytes, frames: kept.length, size: bytes.length, dur, of: n };
 }
 
 /* 240x240 square APNG for LINE main.png */
-async function makeSquareAPNG(o, phrase, side) {
+async function makeSquareAPNG(o, phrase, side, onStep) {
   const animO = Object.assign({}, o, { size: "anim" });
   const dur = durOf(o), fps = o.fps || 12, loops = o.loops || 1;
   const n = clamp(Math.round(dur * fps), 4, 24);
+  const tmp = cv2d(SIZES.anim.w, SIZES.anim.h);
+  const tc = tmp.getContext("2d");
+  tc.imageSmoothingEnabled = true;
+  tc.imageSmoothingQuality = "high";
+  const sq = cv2d(side, side);
+  const sc = sq.getContext("2d");
   const datas = [];
   for (let i = 0; i < n; i++) {
-    const c = renderFrame(phrase, animO, i / n, i, null, 1.5);
-    const small = downscale(c, SIZES.anim.w, SIZES.anim.h);
-    datas.push(imageDataOf(fitCanvas(small, side, side)));
-    if (i % 4 === 3) await yieldUI();
+    const c = renderFrame(phrase, animO, i / n, i, null, APNG_SS);
+    tc.clearRect(0, 0, SIZES.anim.w, SIZES.anim.h);
+    tc.drawImage(c, 0, 0, SIZES.anim.w, SIZES.anim.h);
+    sc.clearRect(0, 0, side, side);
+    sc.imageSmoothingEnabled = true;
+    sc.imageSmoothingQuality = "high";
+    const k = Math.min(side / SIZES.anim.w, side / SIZES.anim.h);
+    const w = SIZES.anim.w * k, h = SIZES.anim.h * k;
+    sc.drawImage(tmp, (side - w) / 2, (side - h) / 2, w, h);
+    datas.push(sc.getImageData(0, 0, side, side));
+    if (onStep) onStep(i + 1, n, "draw");
+    await yieldUI();
   }
-  let bytes = await buildIndexedAPNG(datas, side, side, datas.map(() => Math.round((dur * 1000) / datas.length)), loops);
-  let guard = 0;
-  while (bytes.length > 950000 && datas.length > 6 && guard < 3) {
-    datas = datas.filter((_, i) => i % 2 === 0);
-    bytes = await buildIndexedAPNG(datas, side, side, datas.map(() => Math.round((dur * 1000) / datas.length)), loops);
-    guard++;
-  }
-  return bytes;
+  const { pal, zs } = await encodeFrames(datas, (d, t) => { if (onStep) onStep(d, t, "encode"); });
+  const keep = fitFrameIndices(zs, pal, APNG_MAX_BYTES);
+  const kept = keep.map(i => zs[i]);
+  return assembleAPNG(kept, side, side,
+    kept.map(() => Math.round((dur * 1000) / kept.length)), loops, pal);
 }
 
 function downscale(src, W, H) {
@@ -3220,11 +3297,19 @@ $("#dlApng").onclick = async () => {
   const btn = $("#dlApng");
   btn.disabled = true; const old = btn.textContent; btn.textContent = "生成中…";
   try {
-    const r = await makeAPNGFor(state, state.text || "激アツ");
+    const r = await makeAPNGFor(state, state.text || "激アツ", (d, t, phase) => {
+      setProgress(d, t, phase === "encode"
+        ? "フレーム圧縮中… " + d + " / " + t
+        : "フレーム描画中… " + d + " / " + t);
+    });
+    setProgress(1, 1, "保存中…");
     download(new Blob([r.bytes], { type: "image/apng" }), "pachinko_" + safeName(state.text) + "_anim.png");
-    toast("APNGを保存しました（" + r.frames + "フレーム / " + Math.round(r.size / 1024) + "KB）");
+    const cut = r.frames < r.of ? "（" + r.of + "コマ→" + r.frames + "コマに調整）" : "";
+    setProgress(1, 1, "完了！");
+    toast("APNGを保存しました（" + r.frames + "フレーム / " + Math.round(r.size / 1024) + "KB" + cut + "）");
   } catch (e) { console.error(e); toast("APNG生成に失敗しました"); }
   btn.disabled = false; btn.textContent = old;
+  hideProgress();
 };
 
 $("#recWebm").onclick = async () => {
