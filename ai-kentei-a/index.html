@@ -50,6 +50,7 @@
     <h2>バッジ</h2>
     <div id="badges"></div>
 
+    <button class="big-btn plain" id="btn-glossary">📚 用語集<small>専門用語を一言の言い換えと例えで引ける</small></button>
     <button class="big-btn plain" id="btn-records">📊 記録・同期<small>正答率、学習量、エクスポート／インポート</small></button>
     <p class="foot">試験形式：数学・プログラミング・AI 各20問／60問60分／70%合格（公式シラバス準拠のオリジナル問題90問）</p>
   </section>
@@ -76,6 +77,17 @@
       <button id="tc-next" class="nav-btn">次のページ →</button>
     </div>
     <button id="tc-exercise" class="big-btn dopa hidden">⚡ この単元の問題を解く</button>
+  </section>
+
+  <!-- 用語集 -->
+  <section id="view-glossary" class="view hidden">
+    <button id="glossary-back" class="back-btn">← ホームへ</button>
+    <h2>📚 用語集</h2>
+    <p class="note">専門用語を、一言の言い換えと身近な例えで引けるよ。言葉で検索したり、分野で絞ったりできるね。用語をタップすると、その言葉が出てくるテキストの章へ飛べるよ。</p>
+    <input id="glossary-search" type="search" placeholder="用語を検索（例：勾配、過学習、スライス）">
+    <div id="glossary-cats"></div>
+    <div id="glossary-count"></div>
+    <div id="glossary-body"></div>
   </section>
 
   <!-- クイズ -->
@@ -126,6 +138,9 @@
 <script src="textbook-math.js"></script>
 <script src="textbook-prog.js"></script>
 <script src="textbook-ai.js"></script>
+<script src="glossary-math.js"></script>
+<script src="glossary-prog.js"></script>
+<script src="glossary-ai.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

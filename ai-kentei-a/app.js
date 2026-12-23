@@ -87,7 +87,7 @@ function renderHome(){
   $("#text-progress").textContent="読了 "+tp.done+"/"+tp.total+"章（"+tp.pagesRead+"/"+tp.pagesTotal+"ページ）・例え話でイメージをつかんでから演習へ";
   $("#badges").innerHTML=BADGES.map(b=>'<span class="badge'+(S.badges.includes(b.id)?" got":"")+'" title="'+esc(b.desc)+'">'+b.name+"</span>").join("");
 }
-function show(view){["home","quiz","result","records","textlist","textchapter"].forEach(v=>$("#view-"+v).classList.toggle("hidden",v!==view));window.scrollTo(0,0);}
+function show(view){["home","quiz","result","records","textlist","textchapter","glossary"].forEach(v=>$("#view-"+v).classList.toggle("hidden",v!==view));window.scrollTo(0,0);}
 
 /* 出題 */
 let session=null;
@@ -259,7 +259,7 @@ function renderTextPage(){
   $("#tc-title").textContent=(ch.emoji||"📖")+" "+ch.title;
   $("#tc-progressfill").style.width=Math.round((page+1)/ch.pages.length*100)+"%";
   $("#tc-pageinfo").textContent=(page+1)+" / "+ch.pages.length+"ページ"+(tb().done[ch.id]?"　✅ 読了済み":"");
-  $("#tc-body").innerHTML="<h3>"+esc(pg.h)+"</h3>"+pg.body;
+  $("#tc-body").innerHTML="<h3>"+esc(pg.h)+"</h3>"+pg.body+(page>=ch.pages.length-1?chapterTermsHtml(ch):"");
   const isRead=read.includes(page);
   const rb=$("#tc-read");
   rb.textContent=isRead?"✅ 読了済み（もう一度読んでもOK）":"✅ 読んだ！ +5XP";
@@ -293,6 +293,38 @@ $("#tc-next").onclick=()=>{if(tcState.page<tcState.ch.pages.length-1){tcState.pa
 $("#tc-read").onclick=markPageRead;
 $("#tc-exercise").onclick=()=>{const ch=tcState.ch;
   startSession("unit",shuffle(QS.filter(q=>q.cat===ch.cat&&q.unit===ch.unit)));};
+
+
+/* 用語集 */
+const GLOSSARY=[...(window.GLOSSARY_MATH||[]),...(window.GLOSSARY_PROG||[]),...(window.GLOSSARY_AI||[])];
+let glossaryCat="すべて";
+function chapterTermsHtml(ch){
+  const terms=GLOSSARY.filter(g=>g.chapterId===ch.id);
+  if(!terms.length)return "";
+  return '<div class="summary"><p><b>📚 この章の用語（'+terms.length+"語）</b></p><ul>"+
+    terms.map(g=>"<li><b>"+esc(g.term)+"</b>："+esc(g.plain)+"</li>").join("")+
+    "</ul><p>詳しくはホームの「用語集」で引けるよ。</p></div>";
+}
+function renderGlossary(){
+  const cats=["すべて",...CATS];
+  $("#glossary-cats").innerHTML=cats.map(c=>'<button class="gl-cat'+(c===glossaryCat?" on":"")+'" data-cat="'+esc(c)+'">'+esc(c)+"</button>").join("");
+  document.querySelectorAll(".gl-cat").forEach(b=>b.onclick=()=>{glossaryCat=b.dataset.cat;renderGlossary();});
+  const kw=($("#glossary-search").value||"").trim().toLowerCase();
+  const list=GLOSSARY.filter(g=>(glossaryCat==="すべて"||g.cat===glossaryCat)&&
+    (!kw||(g.term+g.plain+g.desc+g.unit).toLowerCase().includes(kw)));
+  $("#glossary-count").textContent=list.length+"語";
+  $("#glossary-body").innerHTML=list.length?list.map(g=>
+    '<button class="gl-item" data-chapter="'+esc(g.chapterId)+'">'+
+    '<span class="gl-term">'+esc(g.term)+'</span><span class="gl-plain">'+esc(g.plain)+"</span>"+
+    '<span class="gl-desc">'+esc(g.desc)+"</span>"+
+    '<span class="gl-analogy">たとえば：'+esc(g.analogy)+"</span>"+
+    '<span class="gl-meta">'+esc(g.cat)+"｜"+esc(g.unit)+"　→ 章を読む</span></button>"
+  ).join(""):'<p class="note">見つからなかった。別の言葉で探してみてね。</p>';
+  document.querySelectorAll(".gl-item").forEach(b=>b.onclick=()=>openChapter(b.dataset.chapter));
+}
+$("#btn-glossary").onclick=()=>{renderGlossary();show("glossary");};
+$("#glossary-back").onclick=()=>{show("home");renderHome();};
+$("#glossary-search").addEventListener("input",renderGlossary);
 
 renderHome();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}

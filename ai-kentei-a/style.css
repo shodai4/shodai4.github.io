@@ -131,3 +131,17 @@ textarea{width:100%;background:var(--card);color:var(--text);border:1px solid #4
 #tc-nav{display:flex;gap:10px;margin:6px 0}
 .nav-btn{flex:1;background:var(--card2);color:var(--text);border:1px solid #44448a;border-radius:16px;padding:18px 10px;font-size:16px;font-weight:700;min-height:64px;cursor:pointer}
 .nav-btn:disabled{opacity:.4}
+
+/* 用語集 */
+#glossary-search{width:100%;background:var(--card);color:var(--text);border:1px solid #44448a;border-radius:14px;padding:16px;font-size:16px;margin:8px 0 12px}
+#glossary-cats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.gl-cat{background:var(--card);color:var(--muted);border:1px solid #44448a;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;min-height:44px;cursor:pointer}
+.gl-cat.on{background:var(--accent);color:#16163a;border-color:var(--accent)}
+#glossary-count{color:var(--muted);font-size:13px;margin:6px 0 10px}
+.gl-item{display:block;width:100%;text-align:left;background:var(--card);color:var(--text);border:1px solid #44448a;border-radius:16px;padding:16px;margin:10px 0;cursor:pointer;line-height:1.75}
+.gl-item:active{transform:scale(.99)}
+.gl-term{display:block;font-size:18px;font-weight:800;color:var(--accent)}
+.gl-plain{display:block;font-size:15px;font-weight:700;margin:2px 0 6px}
+.gl-desc{display:block;font-size:14px}
+.gl-analogy{display:block;font-size:14px;color:#d8c8ff;margin-top:6px}
+.gl-meta{display:block;font-size:12px;color:var(--blue);margin-top:8px;font-weight:700}
