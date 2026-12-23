@@ -1,0 +1,1 @@
+{"background_color":"#12122b","description":"AI実装検定A級の個人用対策PWA。オフラインで演習できる。","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icon.svg","type":"image/svg+xml"}],"lang":"ja","name":"AI実装検定A級 対策ルーム","orientation":"portrait","scope":"./","short_name":"AI検定A級","start_url":"./index.html","theme_color":"#12122b"}

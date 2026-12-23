@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI実装検定A級 対策ルーム</title>
+<meta name="description" content="AI実装検定A級の個人用対策PWA。オフラインで演習できる。">
+<meta name="theme-color" content="#12122b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI検定A級">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">AI実装検定<span>A級</span></div>
+  <div class="stats">
+    <div class="stat"><small>Lv</small><b id="st-level">1</b></div>
+    <div class="stat"><small>XP</small><b id="st-xp">0</b></div>
+    <div class="stat"><small>連続</small><b id="st-streak">0日</b></div>
+    <button id="sound-btn" aria-label="効果音の切替">🔊</button>
+  </div>
+  <div id="xpbar"><div id="xpfill"></div></div>
+</header>
+
+<main>
+  <!-- ホーム -->
+  <section id="view-home" class="view">
+    <div id="offline-note">📴 オフラインでも演習できます。記録はこの端末に保存され、同期は下の「記録・同期」から手動で行います（自動同期はありません）。</div>
+
+    <button class="big-btn dopa" id="btn-dopa">⚡ ドパ演習 10問<small>弱点を優先して出題・即時報酬</small></button>
+    <button class="big-btn review" id="btn-review">🔁 復習クエスト <span id="review-count"></span><small>忘却曲線で「そろそろ忘れる」問題</small></button>
+    <button class="big-btn mock" id="btn-mock">🏆 模擬試験 60問60分<small>本番形式・70%で合格判定</small></button>
+
+    <h2>分野別トレーニング</h2>
+    <div class="cat-row">
+      <button class="cat-btn" data-cat="数学">📐 数学<span id="acc-数学"></span></button>
+      <button class="cat-btn" data-cat="プログラミング">💻 プログラミング<span id="acc-プログラミング"></span></button>
+      <button class="cat-btn" data-cat="AI">🤖 AI<span id="acc-AI"></span></button>
+    </div>
+
+    <h2>今日のミッション</h2>
+    <ul id="missions"></ul>
+
+    <h2>バッジ</h2>
+    <div id="badges"></div>
+
+    <button class="big-btn plain" id="btn-records">📊 記録・同期<small>正答率、学習量、エクスポート／インポート</small></button>
+    <p class="foot">試験形式：数学・プログラミング・AI 各20問／60問60分／70%合格（公式シラバス準拠のオリジナル問題90問）</p>
+  </section>
+
+  <!-- クイズ -->
+  <section id="view-quiz" class="view hidden">
+    <div id="quiz-head">
+      <button id="quiz-quit">✕ やめる</button>
+      <div id="quiz-progress"></div>
+      <div id="quiz-timer" class="hidden"></div>
+    </div>
+    <div id="combo"></div>
+    <div id="q-meta"></div>
+    <div id="q-text"></div>
+    <div id="choices"></div>
+    <div id="feedback" class="hidden"></div>
+    <button id="btn-next" class="big-btn dopa hidden">次へ →</button>
+  </section>
+
+  <!-- 結果 -->
+  <section id="view-result" class="view hidden">
+    <h2 id="result-title"></h2>
+    <div id="result-score"></div>
+    <div id="result-detail"></div>
+    <div id="result-wrong"></div>
+    <button class="big-btn dopa" id="btn-result-home">ホームへ</button>
+  </section>
+
+  <!-- 記録・同期 -->
+  <section id="view-records" class="view hidden">
+    <button id="records-back">← ホームへ</button>
+    <h2>記録</h2>
+    <div id="records-body"></div>
+    <h2>同期（手動）</h2>
+    <p class="note">自動DB同期はありません。別端末へ移すときは、ここで同期コードをコピー（またはJSONを保存）し、移行先で貼り付けて取り込んでください。取り込みは記録を合流させます（XPは大きい方、バッジは合算、問題ごとの履歴は新しい方）。</p>
+    <button class="big-btn plain" id="btn-export-code">📋 同期コードをコピー</button>
+    <button class="big-btn plain" id="btn-export-file">💾 JSONファイルに保存</button>
+    <textarea id="import-text" rows="4" placeholder="同期コードをここに貼り付け"></textarea>
+    <button class="big-btn plain" id="btn-import-code">📥 同期コードを取り込む</button>
+    <label class="big-btn plain file-label">📂 JSONファイルから取り込む<input type="file" id="import-file" accept=".json,application/json" hidden></label>
+    <p id="sync-msg" class="note"></p>
+    <button class="big-btn danger" id="btn-reset">記録をすべて消す</button>
+  </section>
+</main>
+
+<div id="toast" class="hidden"></div>
+<canvas id="confetti"></canvas>
+
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
