@@ -1,4 +1,4 @@
-const CACHE = "ai-kentei-a-v1";
+const CACHE = "ai-kentei-a-v2";
 const ASSETS = [
   "./",
   "./index.html",

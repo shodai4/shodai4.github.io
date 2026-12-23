@@ -47,6 +47,24 @@ const BADGES=[
 function checkBadges(){let got=[];BADGES.forEach(b=>{if(!S.badges.includes(b.id)&&b.test()){S.badges.push(b.id);got.push(b);}});
   if(got.length){save();confetti(120);sndFanfare();toast("バッジ獲得！ "+got.map(b=>b.name).join(" "));}}
 
+
+/* 解説レンダリング：見出し・段落分け・図 */
+function renderExp(q){
+  const labels={"正解の理由":"✅ 正解の理由","他が違う理由":"🔍 他が違う理由","覚え方":"💡 覚え方"};
+  const cls={"正解の理由":"","他が違う理由":" why","覚え方":" mem"};
+  const parts=String(q.exp||"").split("\n").filter(Boolean);
+  let html="",figDone=false;
+  parts.forEach(part=>{
+    const m=part.match(/^(正解の理由|他が違う理由|覚え方)：([\s\S]*)$/);
+    const head=m?labels[m[1]]:"解説", body=m?m[2]:part, c=m?cls[m[1]]:"";
+    const sents=body.split("。").map(x=>x.trim()).filter(Boolean);
+    html+='<div class="exp-sec'+c+'"><h3>'+head+'</h3>'+sents.map(x=>"<p>"+esc(x)+"。</p>").join("")+"</div>";
+    if(!figDone&&q.fig){html+='<div class="fig">'+q.fig+"</div>";figDone=true;}
+  });
+  if(!figDone&&q.fig)html+='<div class="fig">'+q.fig+"</div>";
+  return html;
+}
+
 /* ホーム描画 */
 function catAcc(cat){let a=0,c=0;QS.filter(q=>q.cat===cat).forEach(q=>{const p=S.perQ[q.id];if(p){a+=p.seen;c+=p.correct;}});return a?Math.round(c/a*100)+"% ("+c+"/"+a+")":"未挑戦";}
 function dueQuestions(){const now=Date.now();return QS.filter(q=>{const p=S.perQ[q.id];return p&&p.due&&p.due<=now;});}
@@ -126,7 +144,7 @@ function answer(i,btn){
   }else{session.combo=0;p.interval=0;p.due=Date.now()+864e5;sndBad();}
   S.xp+=gained;save();checkBadges();renderCombo();
   const fb=$("#feedback");fb.className=ok?"good":"bad";
-  fb.innerHTML="<b>"+(ok?"⭕ 正解！ +"+gained+"XP"+(bonus?"（ボーナス+"+bonus+"）":""):"❌ 不正解… 正解は "+"ABCD"[q.a])+"</b>\n"+esc(q.exp);
+  fb.innerHTML='<div class="exp-head"><b>'+(ok?"⭕ 正解！ +"+gained+"XP"+(bonus?"（ボーナス+"+bonus+"）":""):"❌ 不正解… 正解は "+"ABCD"[q.a])+"</b></div>"+renderExp(q);
   const next=$("#btn-next");next.classList.remove("hidden");
   next.textContent=session.idx+1>=session.qs.length?"結果を見る 🏁":"次へ →";
   next.focus();
@@ -144,7 +162,7 @@ function finishSession(timeUp){
     return c+"："+qs.filter(a=>a.ok).length+"/"+qs.length;}).filter(Boolean).join("　");
   $("#result-detail").innerHTML=esc(byCat)+"<br>累計 "+S.totals.answered+"問・正答率 "+(S.totals.answered?Math.round(S.totals.correct/S.totals.answered*100):0)+"%・Lv"+levelOf(S.xp)+"（"+S.xp+"XP）"+(S.mockBest!==null?"<br>模試自己ベスト："+S.mockBest+"%":"");
   const wrong=session.answers.filter(a=>!a.ok);
-  $("#result-wrong").innerHTML=wrong.length?("<h2>間違えた問題（"+wrong.length+"問）</h2>"+wrong.map(a=>'<div class="wrong-item"><b>'+esc(a.q.cat+"｜"+a.q.unit)+"</b>\n"+esc(a.q.q)+"\n正解："+"ABCD"[a.q.a]+". "+esc(a.q.choices[a.q.a])+"\n"+esc(a.q.exp)+"</div>").join("")):"<h2>全問正解！🏆</h2>";
+  $("#result-wrong").innerHTML=wrong.length?("<h2>間違えた問題（"+wrong.length+"問）</h2>"+wrong.map(a=>'<div class="wrong-item"><b>'+esc(a.q.cat+"｜"+a.q.unit)+'</b><div class="wq">'+esc(a.q.q)+"</div><div>正解："+"ABCD"[a.q.a]+". "+esc(a.q.choices[a.q.a])+"</div>"+renderExp(a.q)+"</div>").join("")):"<h2>全問正解！🏆</h2>";
   if(pct>=70){confetti(160);sndFanfare();}
   session=null;show("result");renderHome();
 }
