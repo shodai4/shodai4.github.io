@@ -4,7 +4,7 @@ const KEY="aikentei_a_v1";
 const CATS=["数学","プログラミング","AI"];
 const QS=window.QUESTIONS.map((q,i)=>({...q,id:i}));
 let S=load();
-function defaults(){return{xp:0,badges:[],sound:true,streak:{last:"",count:0},daily:{date:"",answered:0,correct:0,maxCombo:0},dailyLog:{},perQ:{},totals:{answered:0,correct:0},mockBest:null,mockCount:0};}
+function defaults(){return{xp:0,badges:[],sound:true,streak:{last:"",count:0},daily:{date:"",answered:0,correct:0,maxCombo:0},dailyLog:{},perQ:{},totals:{answered:0,correct:0},mockBest:null,mockCount:0,textbook:{read:{},done:{}}}};
 function load(){try{const r=localStorage.getItem(KEY);if(r)return Object.assign(defaults(),JSON.parse(r));}catch(e){}return defaults();}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -83,9 +83,11 @@ function renderHome(){
     {label:"今日コンボ5を出す",cur:S.daily.maxCombo,goal:5},
   ];
   $("#missions").innerHTML=ms.map(m=>'<li class="'+(m.cur>=m.goal?"done":"")+'">'+(m.cur>=m.goal?"✅":"⬜")+" "+m.label+"　"+Math.min(m.cur,m.goal)+"/"+m.goal+"</li>").join("");
+  const tp=textProgress();
+  $("#text-progress").textContent="読了 "+tp.done+"/"+tp.total+"章（"+tp.pagesRead+"/"+tp.pagesTotal+"ページ）・例え話でイメージをつかんでから演習へ";
   $("#badges").innerHTML=BADGES.map(b=>'<span class="badge'+(S.badges.includes(b.id)?" got":"")+'" title="'+esc(b.desc)+'">'+b.name+"</span>").join("");
 }
-function show(view){["home","quiz","result","records"].forEach(v=>$("#view-"+v).classList.toggle("hidden",v!==view));window.scrollTo(0,0);}
+function show(view){["home","quiz","result","records","textlist","textchapter"].forEach(v=>$("#view-"+v).classList.toggle("hidden",v!==view));window.scrollTo(0,0);}
 
 /* 出題 */
 let session=null;
@@ -191,6 +193,9 @@ function mergeImported(o){
   S.mockCount=Math.max(S.mockCount,o.mockCount||0);
   Object.entries(o.perQ||{}).forEach(([id,p])=>{const cur=S.perQ[id];if(!cur||p.last>cur.last)S.perQ[id]=p;});
   Object.entries(o.dailyLog||{}).forEach(([k,v])=>{const cur=S.dailyLog[k];if(!cur||v.answered>cur.answered)S.dailyLog[k]=v;});
+  if(o.textbook){S.textbook=S.textbook||{read:{},done:{}};
+    Object.entries(o.textbook.read||{}).forEach(([id,pages])=>{S.textbook.read[id]=Array.from(new Set([...(S.textbook.read[id]||[]),...(pages||[])]));});
+    Object.entries(o.textbook.done||{}).forEach(([id,v])=>{if(v)S.textbook.done[id]=true;});}
   save();renderHome();renderRecords();checkBadges();
 }
 
@@ -214,6 +219,80 @@ $("#btn-import-code").onclick=()=>{try{const o=JSON.parse(decodeURIComponent(esc
   catch(e){$("#sync-msg").textContent="取り込めなかった。同期コードが正しいか確認してね。";}};
 $("#import-file").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{mergeImported(JSON.parse(t));$("#sync-msg").textContent="ファイルから取り込み完了！";}catch(err){$("#sync-msg").textContent="取り込めなかった。ファイルを確認してね。";}});};
 $("#btn-reset").onclick=()=>{if(confirm("記録をすべて消します。よろしいですか？")){S=defaults();save();renderHome();renderRecords();toast("記録を消したよ");}};
+
+
+/* テキスト */
+const TEXTBOOK=[...(window.TEXTBOOK_MATH||[]),...(window.TEXTBOOK_PROG||[]),...(window.TEXTBOOK_AI||[])];
+let tcState=null;
+function tb(){if(!S.textbook)S.textbook={read:{},done:{}};return S.textbook;}
+function chapterReadPages(ch){return (tb().read[ch.id]||[]).length;}
+function textProgress(){let pagesRead=0,pagesTotal=0,done=0;
+  TEXTBOOK.forEach(ch=>{pagesTotal+=ch.pages.length;pagesRead+=Math.min(chapterReadPages(ch),ch.pages.length);if(tb().done[ch.id])done++;});
+  return{done,total:TEXTBOOK.length,pagesRead,pagesTotal};}
+function renderTextList(){
+  $("#textlist-body").innerHTML=CATS.map(cat=>{
+    const chs=TEXTBOOK.filter(ch=>ch.cat===cat);
+    if(!chs.length)return "";
+    return "<h2>"+esc(cat)+"</h2>"+chs.map(ch=>{
+      const read=chapterReadPages(ch),done=!!tb().done[ch.id];
+      const qn=QS.filter(q=>q.cat===ch.cat&&q.unit===ch.unit).length;
+      return '<button class="chapter-btn" data-chapter="'+esc(ch.id)+'">'+
+        '<span class="ch-emoji">'+esc(ch.emoji||"📖")+"</span>"+
+        '<span class="ch-main"><b>'+esc(ch.title)+"</b><small>"+esc(ch.unit)+"｜全"+ch.pages.length+"ページ｜演習"+qn+"問</small></span>"+
+        '<span class="ch-state">'+(done?"✅ 読了":read>0?read+"/"+ch.pages.length+" 読書中":"未読")+"</span></button>";
+    }).join("");
+  }).join("");
+  document.querySelectorAll(".chapter-btn").forEach(b=>b.onclick=()=>openChapter(b.dataset.chapter));
+}
+function openChapter(id,page){
+  const ch=TEXTBOOK.find(c=>c.id===id);if(!ch)return;
+  const read=tb().read[ch.id]||[];
+  let start=typeof page==="number"?page:0;
+  if(typeof page!=="number"){const firstUnread=ch.pages.findIndex((_,i)=>!read.includes(i));start=firstUnread>=0?firstUnread:0;}
+  tcState={ch,page:Math.max(0,Math.min(start,ch.pages.length-1))};
+  show("textchapter");renderTextPage();
+}
+function renderTextPage(){
+  const{ch,page}=tcState;const pg=ch.pages[page];
+  const read=tb().read[ch.id]||[];
+  $("#tc-meta").textContent=ch.cat+"｜"+ch.unit;
+  $("#tc-title").textContent=(ch.emoji||"📖")+" "+ch.title;
+  $("#tc-progressfill").style.width=Math.round((page+1)/ch.pages.length*100)+"%";
+  $("#tc-pageinfo").textContent=(page+1)+" / "+ch.pages.length+"ページ"+(tb().done[ch.id]?"　✅ 読了済み":"");
+  $("#tc-body").innerHTML="<h3>"+esc(pg.h)+"</h3>"+pg.body;
+  const isRead=read.includes(page);
+  const rb=$("#tc-read");
+  rb.textContent=isRead?"✅ 読了済み（もう一度読んでもOK）":"✅ 読んだ！ +5XP";
+  rb.classList.toggle("done-read",isRead);
+  $("#tc-prev").disabled=page===0;
+  $("#tc-next").disabled=page>=ch.pages.length-1;
+  $("#tc-next").textContent=page>=ch.pages.length-1?"最後のページだよ":"次のページ →";
+  const ex=$("#tc-exercise");
+  const qn=QS.filter(q=>q.cat===ch.cat&&q.unit===ch.unit).length;
+  ex.textContent="⚡ この単元の問題を解く（"+qn+"問）";
+  ex.classList.toggle("hidden",page<ch.pages.length-1);
+  window.scrollTo(0,0);
+}
+function markPageRead(){
+  const{ch,page}=tcState;const t=tb();
+  t.read[ch.id]=t.read[ch.id]||[];
+  if(!t.read[ch.id].includes(page)){
+    t.read[ch.id].push(page);S.xp+=5;touchStreak();
+    if(t.read[ch.id].length>=ch.pages.length&&!t.done[ch.id]){
+      t.done[ch.id]=true;S.xp+=30;save();checkBadges();confetti(120);sndFanfare();
+      toast("章を読了！ +35XP 🎉 そのまま演習へどうぞ");
+    }else{save();checkBadges();sndGood(2);toast("読んだね +5XP");}
+  }
+  renderTextPage();renderHome();
+}
+$("#btn-textbook").onclick=()=>{renderTextList();show("textlist");};
+$("#textlist-back").onclick=()=>{show("home");renderHome();};
+$("#textchapter-back").onclick=()=>{renderTextList();show("textlist");};
+$("#tc-prev").onclick=()=>{if(tcState.page>0){tcState.page--;renderTextPage();}};
+$("#tc-next").onclick=()=>{if(tcState.page<tcState.ch.pages.length-1){tcState.page++;renderTextPage();}};
+$("#tc-read").onclick=markPageRead;
+$("#tc-exercise").onclick=()=>{const ch=tcState.ch;
+  startSession("unit",shuffle(QS.filter(q=>q.cat===ch.cat&&q.unit===ch.unit)));};
 
 renderHome();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}

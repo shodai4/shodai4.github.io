@@ -32,6 +32,7 @@
   <section id="view-home" class="view">
     <div id="offline-note">📴 オフラインでも演習できます。記録はこの端末に保存され、同期は下の「記録・同期」から手動で行います（自動同期はありません）。</div>
 
+    <button class="big-btn textbook" id="btn-textbook">📖 テキストで学ぶ<small id="text-progress">例え話でイメージをつかんでから演習へ</small></button>
     <button class="big-btn dopa" id="btn-dopa">⚡ ドパ演習 10問<small>弱点を優先して出題・即時報酬</small></button>
     <button class="big-btn review" id="btn-review">🔁 復習クエスト <span id="review-count"></span><small>忘却曲線で「そろそろ忘れる」問題</small></button>
     <button class="big-btn mock" id="btn-mock">🏆 模擬試験 60問60分<small>本番形式・70%で合格判定</small></button>
@@ -51,6 +52,30 @@
 
     <button class="big-btn plain" id="btn-records">📊 記録・同期<small>正答率、学習量、エクスポート／インポート</small></button>
     <p class="foot">試験形式：数学・プログラミング・AI 各20問／60問60分／70%合格（公式シラバス準拠のオリジナル問題90問）</p>
+  </section>
+
+  <!-- テキスト一覧 -->
+  <section id="view-textlist" class="view hidden">
+    <button id="textlist-back" class="back-btn">← ホームへ</button>
+    <h2>📖 テキスト</h2>
+    <p class="note">まず例え話でイメージをつかんで、用語と式につなげる読み物だよ。1ページずつ短く区切ってあるから、電波のない昼休みでも少しずつ読めるね。読み終わった章は、そのまま同じ単元の演習に進めるよ。</p>
+    <div id="textlist-body"></div>
+  </section>
+
+  <!-- テキスト章 -->
+  <section id="view-textchapter" class="view hidden">
+    <button id="textchapter-back" class="back-btn">← テキスト一覧へ</button>
+    <div id="tc-meta"></div>
+    <h2 id="tc-title"></h2>
+    <div id="tc-progressbar"><div id="tc-progressfill"></div></div>
+    <div id="tc-pageinfo"></div>
+    <article id="tc-body"></article>
+    <button id="tc-read" class="big-btn review">✅ 読んだ！ +5XP</button>
+    <div id="tc-nav">
+      <button id="tc-prev" class="nav-btn">← 前のページ</button>
+      <button id="tc-next" class="nav-btn">次のページ →</button>
+    </div>
+    <button id="tc-exercise" class="big-btn dopa hidden">⚡ この単元の問題を解く</button>
   </section>
 
   <!-- クイズ -->
@@ -98,6 +123,9 @@
 <canvas id="confetti"></canvas>
 
 <script src="questions.js"></script>
+<script src="textbook-math.js"></script>
+<script src="textbook-prog.js"></script>
+<script src="textbook-ai.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

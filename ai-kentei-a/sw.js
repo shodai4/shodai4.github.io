@@ -1,10 +1,13 @@
-const CACHE = "ai-kentei-a-v2";
+const CACHE = "ai-kentei-a-v3";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./questions.js",
+  "./textbook-math.js",
+  "./textbook-prog.js",
+  "./textbook-ai.js",
   "./manifest.webmanifest",
   "./icon.svg"
 ];
