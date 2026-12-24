@@ -145,3 +145,41 @@ textarea{width:100%;background:var(--card);color:var(--text);border:1px solid #4
 .gl-desc{display:block;font-size:14px}
 .gl-analogy{display:block;font-size:14px;color:#d8c8ff;margin-top:6px}
 .gl-meta{display:block;font-size:12px;color:var(--blue);margin-top:8px;font-weight:700}
+
+/* メモ・関連テキスト */
+.memo-box{margin:14px 0;background:rgba(10,10,32,.45);border:1px solid #44448a;border-radius:14px;padding:14px}
+.memo-box label{display:block;font-weight:800;font-size:14px;color:var(--accent);margin-bottom:8px}
+.memo-input{width:100%;background:#0d0d24;color:var(--text);border:1px solid #5555a0;border-radius:12px;padding:12px;font-size:15px;line-height:1.7;font-family:inherit;resize:vertical}
+.memo-status{color:var(--good);font-size:12px;min-height:16px;margin-top:4px}
+#tc-memo .memo-box{margin:0 0 16px}
+.related-text{margin:14px 0;background:#101032;border:1px solid #2b6cb0;border-radius:14px;padding:6px 14px}
+.related-text>summary{cursor:pointer;font-weight:800;font-size:15px;color:var(--blue);padding:12px 0;line-height:1.6}
+.related-all{margin:10px 0}
+.related-all>summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--muted);padding:10px 0}
+.related-open{display:block;width:100%;background:var(--card2);color:var(--text);border:1px solid #44448a;border-radius:12px;padding:14px;font-size:15px;font-weight:700;min-height:52px;cursor:pointer;margin:10px 0}
+.related-body{background:var(--card);border-radius:12px;padding:16px;margin:10px 0;font-size:15px;line-height:1.9;white-space:normal}
+.related-body h3{font-size:17px;margin:0 0 12px;color:var(--accent);line-height:1.5}
+.related-body p{margin:0 0 12px}
+.related-body ul{margin:0 0 12px;padding-left:22px}
+.related-body li{margin:6px 0}
+.related-body table{border-collapse:collapse;margin:12px auto;font-size:14px;max-width:100%}
+.related-body th,.related-body td{border:1px solid #5555a0;padding:7px 10px;text-align:center}
+.related-body th{background:#26265a}
+.related-body pre{background:#0d0d24;border:1px solid #44448a;border-radius:12px;padding:14px;overflow-x:auto;font-family:ui-monospace,Menlo,monospace;font-size:13.5px;line-height:1.7;margin:12px 0;white-space:pre}
+.related-body code{font-family:ui-monospace,Menlo,monospace;background:#26265a;border-radius:5px;padding:1px 5px;font-size:.92em}
+.related-body pre code{background:none;padding:0}
+.related-body .analogy{background:#2a2140;border-left:5px solid #c39bff;border-radius:12px;padding:14px 16px;margin:14px 0}
+.related-body .term{background:#0f2a3d;border-left:5px solid var(--blue);border-radius:12px;padding:14px 16px;margin:14px 0}
+.related-body .summary{background:#0f3d22;border-left:5px solid var(--good);border-radius:12px;padding:14px 16px;margin:14px 0}
+.related-body .fig{background:rgba(10,10,32,.55);border:1px solid #44448a;border-radius:12px;padding:12px;margin:14px 0;overflow-x:auto}
+.related-body .fig svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.related-body .fig .cap{text-align:center;color:var(--muted);font-size:12px;margin-top:8px;line-height:1.6}
+.related-pageno{color:var(--muted);font-size:12px;font-weight:700;margin-bottom:6px}
+#memos-count{color:var(--muted);font-size:13px;margin:6px 0 10px}
+.memo-item{display:flex;gap:10px;align-items:stretch;margin:10px 0}
+.memo-jump{flex:1;text-align:left;background:var(--card);color:var(--text);border:1px solid #44448a;border-radius:16px;padding:16px;cursor:pointer;line-height:1.75;min-width:0}
+.memo-title{display:block;font-weight:800;color:var(--accent);font-size:15px}
+.memo-sub{display:block;color:var(--muted);font-size:13px;margin:4px 0;white-space:pre-wrap;word-break:break-word}
+.memo-text{display:block;font-size:15px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.memo-when{display:block;color:var(--blue);font-size:12px;font-weight:700}
+.memo-del{background:transparent;border:1px solid var(--bad);color:var(--bad);border-radius:16px;padding:0 16px;font-size:14px;cursor:pointer}

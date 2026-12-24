@@ -50,6 +50,7 @@
     <h2>バッジ</h2>
     <div id="badges"></div>
 
+    <button class="big-btn plain" id="btn-memos">📝 メモ一覧 <span id="memo-count"></span><small>問題とテキストに書いたメモをまとめて見る</small></button>
     <button class="big-btn plain" id="btn-glossary">📚 用語集<small>専門用語を一言の言い換えと例えで引ける</small></button>
     <button class="big-btn plain" id="btn-records">📊 記録・同期<small>正答率、学習量、エクスポート／インポート</small></button>
     <p class="foot">試験形式：数学・プログラミング・AI 各20問／60問60分／70%合格（公式シラバス準拠のオリジナル問題90問）</p>
@@ -71,6 +72,7 @@
     <div id="tc-progressbar"><div id="tc-progressfill"></div></div>
     <div id="tc-pageinfo"></div>
     <article id="tc-body"></article>
+    <div id="tc-memo"></div>
     <button id="tc-read" class="big-btn review">✅ 読んだ！ +5XP</button>
     <div id="tc-nav">
       <button id="tc-prev" class="nav-btn">← 前のページ</button>
@@ -88,6 +90,15 @@
     <div id="glossary-cats"></div>
     <div id="glossary-count"></div>
     <div id="glossary-body"></div>
+  </section>
+
+  <!-- メモ一覧 -->
+  <section id="view-memos" class="view hidden">
+    <button id="memos-back" class="back-btn">← ホームへ</button>
+    <h2>📝 メモ一覧</h2>
+    <p class="note">問題ごと・テキストページごとに書いたメモだよ。タップするとその問題やページへ飛べるね。メモは記録と一緒に同期コード／JSONにも含まれるよ。</p>
+    <div id="memos-count"></div>
+    <div id="memos-body"></div>
   </section>
 
   <!-- クイズ -->
